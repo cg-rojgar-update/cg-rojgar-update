@@ -6,18 +6,18 @@ if (!SUPABASE_URL || !SERVICE_KEY) {
   process.exit(1);
 }
 
-// Reliable Google News RSS Feeds (Never blocked on GitHub Actions)
+// Only allowed DB board values: cg_govt, samvida, central, private, admit_result
 const FEEDS = [
   {
-    url: "https://news.google.com/rss/search?q=CGPSC+OR+%22CG+Police%22+OR+%22CG+High+Court%22+recruitment+vacancy+when:15d&hl=en-IN&gl=IN&ceid=IN:en",
-    board: "cgpsc",
+    url: "https://news.google.com/rss/search?q=CGPSC+OR+%22CG+Police%22+OR+%22Bilaspur+High+Court%22+recruitment+vacancy+when:15d&hl=en-IN&gl=IN&ceid=IN:en",
+    board: "cg_govt",
     district: "All Chhattisgarh",
     department: "CGPSC / High Court / CG Police",
-    source_name: "CG Govt News"
+    source_name: "CGPSC & Police News"
   },
   {
     url: "https://news.google.com/rss/search?q=%22CG+Vyapam%22+OR+Chhattisgarh+govt+job+vacancy+recruitment+when:15d&hl=en-IN&gl=IN&ceid=IN:en",
-    board: "vyapam",
+    board: "cg_govt",
     district: "All Chhattisgarh",
     department: "CG Vyapam & State Depts",
     source_name: "CG Vyapam News"
@@ -103,11 +103,11 @@ async function fetchAndSync() {
     try {
       const res = await fetch(feed.url, { headers: { "User-Agent": "Mozilla/5.0" } });
       const xml = await res.text();
-      const items = xml.split("<item>").slice(1, 9); // 8 jobs per category
+      const items = xml.split("<item>").slice(1, 9);
 
       for (const item of items) {
         const rawTitle = extractTag(item, "title");
-        const title = rawTitle.replace(/\s-\s[^-]+$/, "").trim(); // Remove trailing publisher name
+        const title = rawTitle.replace(/\s-\s[^-]+$/, "").trim();
         const link = extractTag(item, "link");
         const source = extractTag(item, "source") || feed.source_name;
 
@@ -172,3 +172,4 @@ async function fetchAndSync() {
 }
 
 fetchAndSync();
+      
