@@ -92,8 +92,23 @@ function makeSlug(title) {
 }
 
 async function fetchAndSync() {
-  const allJobs = [];
+  // 1. Pehle se Supabase mein maujood URLs aur Titles nikaalein taaki duplicate na ho
+  const existingRes = await fetch(`${SUPABASE_URL}/rest/v1/jobs?select=source_url,official_url,title`, {
+    headers: {
+      apikey: SERVICE_KEY,
+      Authorization: `Bearer ${SERVICE_KEY}`
+    }
+  });
+  const existingRows = existingRes.ok ? await existingRes.json() : [];
   const seenUrls = new Set();
+  const seenTitles = new Set();
+  for (const r of existingRows) {
+    if (r.source_url) seenUrls.add(r.source_url);
+    if (r.official_url) seenUrls.add(r.official_url);
+    if (r.title) seenTitles.add(r.title.toLowerCase().trim());
+  }
+
+  const newJobs = [];
   const today = new Date().toISOString().split("T")[0];
   const defaultLastDate = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
   const nowIso = new Date().toISOString();
@@ -110,13 +125,16 @@ async function fetchAndSync() {
         const link = extractTag(item, "link");
         const source = extractTag(item, "source") || feed.source_name;
 
-        if (!title || !link || seenUrls.has(link)) continue;
+        if (!title || !link) continue;
+        if (seenUrls.has(link) || seenTitles.has(title.toLowerCase())) continue;
+
         seenUrls.add(link);
+        seenTitles.add(title.toLowerCase());
 
         const district = feed.district === "All India" ? "All India" : detectDistrict(title, feed.district);
         const privatePrefix = feed.board === "private" ? "[रायपुर प्राइवेट जॉब] " : "";
 
-        allJobs.push({
+        newJobs.push({
           title,
           slug: makeSlug(title),
           board: feed.board,
@@ -144,22 +162,22 @@ async function fetchAndSync() {
     }
   }
 
-  console.log(`Fetched ${allJobs.length} total jobs across all categories.`);
+  console.log(`Found ${newJobs.length} new jobs to insert.`);
 
-  if (allJobs.length === 0) {
-    console.error("0 jobs fetched from feeds.");
-    process.exit(1);
+  if (newJobs.length === 0) {
+    console.log("All jobs are already up to date!");
+    return;
   }
 
-  const response = await fetch(`${SUPABASE_URL}/rest/v1/jobs?on_conflict=source_url`, {
+  // Bina on_conflict ke direct insert
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/jobs`, {
     method: "POST",
     headers: {
       apikey: SERVICE_KEY,
       Authorization: `Bearer ${SERVICE_KEY}`,
-      "Content-Type": "application/json",
-      Prefer: "resolution=ignore-duplicates"
+      "Content-Type": "application/json"
     },
-    body: JSON.stringify(allJobs)
+    body: JSON.stringify(newJobs)
   });
 
   if (!response.ok) {
@@ -167,7 +185,7 @@ async function fetchAndSync() {
     process.exit(1);
   }
 
-  console.log(`Successfully inserted ${allJobs.length} jobs into Supabase!`);
+  console.log(`Successfully inserted ${newJobs.length} new jobs into Supabase!`);
 }
 
 fetchAndSync();
