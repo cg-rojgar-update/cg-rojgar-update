@@ -8,6 +8,15 @@ if (!SUPABASE_URL || !SERVICE_KEY) {
 
 // Allowed DB board values: cg_govt, samvida, central, private, admit_result
 const FEEDS = [
+    {
+    url: "https://news.google.com/rss/search?q=(PRSU+OR+CSVTU+OR+%22Atal+Bihari+Vajpayee+University%22+OR+%22Hemchand+Yadav+University%22+OR+%22Sant+Gahira+Guru%22+OR+%22Shaheed+Mahendra+Karma%22+OR+PSSOU)+(result+OR+%22exam+form%22+OR+%22time+table%22+OR+%22admit+card%22)+when:10d&hl=en-IN&gl=IN&ceid=IN:en",
+    board: "admit_result",
+    district: "All Chhattisgarh",
+    department: "CG University Exam Form & Result",
+    source_name: "CG University Updates",
+    requireCG: true
+  },
+  
   {
     url: "https://news.google.com/rss/search?q=(CGPSC+OR+%22CG+Police%22+OR+%22Bilaspur+High+Court%22+OR+Chhattisgarh)+recruitment+vacancy+when:15d&hl=en-IN&gl=IN&ceid=IN:en",
     board: "cg_govt",
