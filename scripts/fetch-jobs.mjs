@@ -6,7 +6,6 @@ if (!SUPABASE_URL || !SERVICE_KEY) {
   process.exit(1);
 }
 
-// Only allowed DB board values: cg_govt, samvida, central, private, admit_result
 const FEEDS = [
   {
     url: "https://news.google.com/rss/search?q=CGPSC+OR+%22CG+Police%22+OR+%22Bilaspur+High+Court%22+recruitment+vacancy+when:15d&hl=en-IN&gl=IN&ceid=IN:en",
@@ -134,7 +133,7 @@ async function fetchAndSync() {
           details: `${title}\n\nस्रोत: ${source}\n\nआवेदन करने से पहले संबंधित विभाग/कंपनी के आधिकारिक पोर्टल और नोटिफिकेशन से सभी तिथियों और योग्यताओं की पुष्टि जरूर करें।`,
           official_url: link,
           source_name: source,
-          source_url: feed.url,
+          source_url: link,
           status: "published",
           discovered_at: nowIso,
           published_at: nowIso
@@ -152,7 +151,7 @@ async function fetchAndSync() {
     process.exit(1);
   }
 
-  const response = await fetch(`${SUPABASE_URL}/rest/v1/jobs?on_conflict=official_url`, {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/jobs?on_conflict=source_url`, {
     method: "POST",
     headers: {
       apikey: SERVICE_KEY,
@@ -172,4 +171,3 @@ async function fetchAndSync() {
 }
 
 fetchAndSync();
-      
