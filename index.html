@@ -3285,192 +3285,140 @@ Supabase से कनेक्शन नहीं हो पाया। ला
   });
 })();
 </script>
-  
-<!-- SUBJECT-WISE CG GK & MCQ PRACTICE QUIZ HUB -->
+ <!-- UNLIMITED & DAILY AUTO-ROTATING CG GK + MCQ PRACTICE HUB -->
 <script>
 (function () {
-  const QUIZ_BANK = [
+  const BASE_QUIZ_BANK = [
     // 1. CG GK & Geography
-    {
-      subject: "CG GK",
-      q: "छत्तीसगढ़ राज्य का गठन कब हुआ था?",
-      options: ["1 नवंबर 2000", "15 नवंबर 2000", "9 नवंबर 2000", "1 नवंबर 2001"],
-      ans: 0,
-      exp: "मध्यप्रदेश से अलग होकर 1 नवंबर 2000 को छत्तीसगढ़ देश का 26वां राज्य बना।"
-    },
-    {
-      subject: "CG GK",
-      q: "छत्तीसगढ़ का सबसे ऊँचा जलप्रपात कौन-सा है?",
-      options: ["चित्रकोट जलप्रपात", "तीरथगढ़ जलप्रपात", "अमृतधारा जलप्रपात", "रक्सगंडा जलप्रपात"],
-      ans: 1,
-      exp: "बस्तर जिले की कांगेर घाटी में स्थित तीरथगढ़ जलप्रपात (मुनगाबहार नदी) छत्तीसगढ़ का सबसे ऊँचा जलप्रपात है, जबकि चित्रकोट सबसे चौड़ा जलप्रपात है।"
-    },
-    {
-      subject: "CG GK",
-      q: "छत्तीसगढ़ में वर्तमान में कुल कितने जिले हैं?",
-      options: ["27 जिले", "28 जिले", "31 जिले", "33 जिले"],
-      ans: 3,
-      exp: "छत्तीसगढ़ में कुल 33 प्रशासनिक जिले और 5 संभाग (रायपुर, बिलासपुर, दुर्ग, बस्तर, सरगुजा) हैं।"
-    },
-    {
-      subject: "CG GK",
-      q: "महानदी का उद्गम छत्तीसगढ़ के किस जिले से होता है?",
-      options: ["कांकेर", "धमतरी (सिहावा पर्वत)", "गरियाबंद", "रायपुर"],
-      ans: 1,
-      exp: "महानदी का उद्गम धमतरी जिले की नगरी तहसील स्थित सिहावा पर्वत से होता है।"
-    },
-    {
-      subject: "CG GK",
-      q: "छत्तीसगढ़ की सबसे ऊँची चोटी 'गौरलाटा' किस जिले में स्थित है?",
-      options: ["सरगुजा", "जशपुर", "बलरामपुर", "कोरबा"],
-      ans: 2,
-      exp: "सामरी पाट क्षेत्र में स्थित गौरलाटा (1,225 मीटर) बलरामपुर-रामानुजगंज जिले में है।"
-    },
-    {
-      subject: "CG GK",
-      q: "छत्तीसगढ़ का 'प्रयाग' किसे कहा जाता है?",
-      options: ["शिवरीनारायण", "राजिम", "सिरपुर", "रतनपुर"],
-      ans: 1,
-      exp: "महानदी, पैरी और सोंढूर नदियों के संगम पर स्थित राजिम (गरियाबंद) को छत्तीसगढ़ का प्रयाग कहा जाता है।"
-    },
+    { subject: "CG GK", q: "छत्तीसगढ़ राज्य का गठन कब हुआ था?", options: ["1 नवंबर 2000", "15 नवंबर 2000", "9 नवंबर 2000", "1 नवंबर 2001"], ans: 0, exp: "1 नवंबर 2000 को मध्यप्रदेश से अलग होकर छत्तीसगढ़ देश का 26वां राज्य बना।" },
+    { subject: "CG GK", q: "छत्तीसगढ़ का सबसे ऊँचा जलप्रपात कौन-सा है?", options: ["चित्रकोट जलप्रपात", "तीरथगढ़ जलप्रपात", "अमृतधारा जलप्रपात", "रक्सगंडा जलप्रपात"], ans: 1, exp: "कांगेर घाटी (बस्तर) में स्थित तीरथगढ़ जलप्रपात छत्तीसगढ़ का सबसे ऊँचा जलप्रपात है; चित्रकोट सबसे चौड़ा है।" },
+    { subject: "CG GK", q: "छत्तीसगढ़ में कुल कितने प्रशासनिक जिले हैं?", options: ["27 जिले", "28 जिले", "31 जिले", "33 जिले"], ans: 3, exp: "छत्तीसगढ़ में कुल 33 जिले और 5 संभाग (रायपुर, बिलासपुर, दुर्ग, बस्तर, सरगुजा) हैं।" },
+    { subject: "CG GK", q: "महानदी का उद्गम छत्तीसगढ़ के किस स्थान से होता है?", options: ["सिहावा पर्वत (धमतरी)", "अमरकंटक", "मैनपाट", "बैलाडीला"], ans: 0, exp: "महानदी का उद्गम धमतरी जिले की नगरी तहसील स्थित सिहावा पर्वत से होता है।" },
+    { subject: "CG GK", q: "छत्तीसगढ़ की सबसे ऊँची चोटी 'गौरलाटा' किस जिले में स्थित है?", options: ["सरगुजा", "जशपुर", "बलरामपुर", "कोरबा"], ans: 2, exp: "गौरलाटा (1,225 मीटर) बलरामपुर-रामानुजगंज जिले के सामरी पाट क्षेत्र में स्थित है।" },
+    { subject: "CG GK", q: "छत्तीसगढ़ का 'प्रयाग' किस संगम स्थल को कहा जाता है?", options: ["शिवरीनारायण", "राजिम", "सिरपुर", "रतनपुर"], ans: 1, exp: "महानदी, पैरी और सोंढूर के संगम पर स्थित राजिम (गरियाबंद) को छत्तीसगढ़ का प्रयाग कहा जाता है।" },
+    { subject: "CG GK", q: "इंद्रावती राष्ट्रीय उद्यान किस जिले में स्थित है?", options: ["बस्तर", "बीजापुर", "कांकेर", "नारायणपुर"], ans: 1, exp: "इंद्रावती राष्ट्रीय उद्यान बीजापुर जिले में स्थित है और इसे 1983 में प्रोजेक्ट टाइगर में शामिल किया गया था।" },
+    { subject: "CG GK", q: "छत्तीसगढ़ में 'डालिम्बा' या 'कोदो-कुटकी' किस प्रकार की फसलें हैं?", options: ["नकदी फसलें", "मोटे अनाज / मिलेट्स", "बागवानी फसलें", "रबी की दलहन"], ans: 1, exp: "कोदो, कुटकी और रागी छत्तीसगढ़ के पारंपरिक मिलेट्स (मोटे अनाज) हैं।" },
 
     // 2. CG Yojana & Culture
-    {
-      subject: "CG Yojana & Culture",
-      q: "प्रसिद्ध लोकनाट्य 'पंडवानी' की विश्वविख्यात कलाकार कौन हैं?",
-      options: ["ममता चंद्राकर", "तीजन बाई", "फूलबासन बाई", "शकुंतला वर्मा"],
-      ans: 1,
-      exp: "तीजन बाई पंडवानी (कापालिक शैली) की प्रसिद्ध लोक गायिका हैं, जिन्हें पद्म विभूषण से सम्मानित किया गया है।"
-    },
-    {
-      subject: "CG Yojana & Culture",
-      q: "छत्तीसगढ़ में 'हरेली' त्योहार किस हिंदी माह में मनाया जाता है?",
-      options: ["भाद्रपद", "श्रावण (सावन)", "आश्विन", "कार्तिक"],
-      ans: 1,
-      exp: "हरेली छत्तीसगढ़ का पहला प्रमुख लोक पर्व है, जो श्रावण मास की अमावस्या को कृषि उपकरणों की पूजा के साथ मनाया जाता है।"
-    },
-    {
-      subject: "CG Yojana & Culture",
-      q: "बस्तर का प्रसिद्ध 'दशहरा' पर्व कितने दिनों तक मनाया जाता है?",
-      options: ["10 दिन", "45 दिन", "75 दिन", "108 दिन"],
-      ans: 2,
-      exp: "बस्तर दशहरा विश्व का सबसे लंबे समय (लगभग 75 दिनों) तक चलने वाला पारंपरिक पर्व है।"
-    },
-    {
-      subject: "CG Yojana & Culture",
-      q: "'महतारी वंदन योजना' के अंतर्गत पात्र विवाहित महिलाओं को प्रतिमाह कितनी सहायता राशि दी जाती है?",
-      options: ["₹500", "₹1,000", "₹1,500", "₹2,000"],
-      ans: 1,
-      exp: "महतारी वंदन योजना के तहत पात्र महिलाओं के खाते में डीबीटी के माध्यम से ₹1,000 प्रतिमाह भेजे जाते हैं।"
-    },
-    {
-      subject: "CG Yojana & Culture",
-      q: "'सुआ नृत्य' छत्तीसगढ़ में मुख्य रूप से किस अवसर पर किया जाता है?",
-      options: ["होली", "दीपावली / गौरा-गौरी", "नवाखाई", "पोला"],
-      ans: 1,
-      exp: "सुआ नृत्य दीपावली के आसपास महिलाओं द्वारा टोकरी में मिट्टी के तोते (सुआ) रखकर किया जाने वाला पारंपरिक नृत्य है।"
-    },
+    { subject: "CG Yojana & Culture", q: "प्रसिद्ध लोकनाट्य 'पंडवानी' की विश्वविख्यात कलाकार कौन हैं?", options: ["ममता चंद्राकर", "तीजन बाई", "फूलबासन बाई", "शकुंतला वर्मा"], ans: 1, exp: "तीजन बाई पंडवानी की प्रसिद्ध गायिका हैं, जिन्हें पद्म विभूषण से सम्मानित किया गया है।" },
+    { subject: "CG Yojana & Culture", q: "छत्तीसगढ़ में 'हरेली' पर्व किस माह में मनाया जाता है?", options: ["भाद्रपद", "श्रावण (सावन)", "आश्विन", "कार्तिक"], ans: 1, exp: "हरेली छत्तीसगढ़ का पहला प्रमुख लोक पर्व है, जो श्रावण मास में मनाया जाता है।" },
+    { subject: "CG Yojana & Culture", q: "बस्तर का प्रसिद्ध 'दशहरा' पर्व कितने दिनों तक चलता है?", options: ["10 दिन", "45 दिन", "75 दिन", "108 दिन"], ans: 2, exp: "बस्तर दशहरा लगभग 75 दिनों तक चलने वाला विश्व प्रसिद्ध पारंपरिक पर्व है।" },
+    { subject: "CG Yojana & Culture", q: "'सुआ नृत्य' छत्तीसगढ़ में किस अवसर पर किया जाता है?", options: ["होली", "दीपावली / गौरा-गौरी", "पोला", "छेरछेरा"], ans: 1, exp: "सुआ नृत्य दीपावली के समय महिलाओं द्वारा मिट्टी के तोते (सुआ) रखकर किया जाता है।" },
+    { subject: "CG Yojana & Culture", q: "'छेरछेरा' तिहार मुख्य रूप से किस फसल के खलिहान में आने के बाद मनाया जाता है?", options: ["चना", "धान", "गेहूं", "अलसी"], ans: 1, exp: "पौष पूर्णिमा के आसपास मनाया जाने वाला छेरछेरा धान की फसल घर आने की खुशी और दान-पुण्य से जुड़ा है।" },
+    { subject: "CG Yojana & Culture", q: "'राउत नाचा' किस समुदाय का पारंपरिक लोक नृत्य है?", options: ["यादव / राउत समुदाय", "बैगा समुदाय", "कोरवा समुदाय", "कंवर समुदाय"], ans: 0, exp: "राउत नाचा छत्तीसगढ़ में यादव/राउत समुदाय का पारंपरिक नृत्य है, जो देवउठनी एकादशी के बाद होता है।" },
 
     // 3. General Hindi
-    {
-      subject: "General Hindi",
-      q: "'जो सब कुछ जानता हो' वाक्यांश के लिए एक शब्द क्या होगा?",
-      options: ["अल्पज्ञ", "सर्वज्ञ", "ज्ञानी", "विद्वान"],
-      ans: 1,
-      exp: "जो सब कुछ जानता हो उसे 'सर्वज्ञ' कहते हैं, और जो कम जानता हो उसे 'अल्पज्ञ' कहते हैं।"
-    },
-    {
-      subject: "General Hindi",
-      q: "'कवि' शब्द का सही स्त्रीलिंग रूप क्या है?",
-      options: ["कवियत्री", "कवयित्री", "कविइत्री", "कवयीत्री"],
-      ans: 1,
-      exp: "वर्तनी की दृष्टि से 'कवयित्री' शुद्ध स्त्रीलिंग रूप है (CG Vyapam में यह प्रश्न बार-बार पूछा जाता है)।"
-    },
-    {
-      subject: "General Hindi",
-      q: "'चतुर्भुज' शब्द में कौन-सा समास है?",
-      options: ["द्वंद्व समास", "अव्ययीभाव समास", "बहुव्रीहि समास", "तत्पुरुष समास"],
-      ans: 2,
-      exp: "चार हैं भुजाएं जिनकी अर्थात् भगवान विष्णु — विशेष अर्थ निकलने के कारण यहाँ बहुव्रीहि समास है।"
-    },
-    {
-      subject: "General Hindi",
-      q: "'अमृत' का पर्यायवाची शब्द इनमें से कौन-सा नहीं है?",
-      options: ["सुधा", "पीयूष", "सोम", "अनिल"],
-      ans: 3,
-      exp: "'अनिल' हवा (वायु) का पर्यायवाची है, जबकि सुधा, पीयूष और सोम अमृत के पर्यायवाची हैं।"
-    },
-    {
-      subject: "General Hindi",
-      q: "'स्वागत' शब्द का सही संधि-विच्छेद क्या है?",
-      options: ["स्व + आगत", "सु + आगत", "स्वा + गत", "स + आगत"],
-      ans: 1,
-      exp: "'सु + आगत = स्वागत' में उ + आ = वा होने के कारण यण् स्वर संधि है।"
-    },
+    { subject: "General Hindi", q: "'जो सब कुछ जानता हो' वाक्यांश के लिए एक शब्द क्या है?", options: ["अल्पज्ञ", "सर्वज्ञ", "ज्ञानी", "विद्वान"], ans: 1, exp: "जो सब कुछ जानता हो उसे 'सर्वज्ञ' कहते हैं।" },
+    { subject: "General Hindi", q: "'कवि' शब्द का शुद्ध स्त्रीलिंग रूप क्या है?", options: ["कवियत्री", "कवयित्री", "कविइत्री", "कवयीत्री"], ans: 1, exp: "वर्तनी की दृष्टि से 'कवयित्री' शुद्ध स्त्रीलिंग रूप है।" },
+    { subject: "General Hindi", q: "'चतुर्भुज' शब्द में कौन-सा समास है?", options: ["द्वंद्व समास", "अव्ययीभाव समास", "बहुव्रीहि समास", "तत्पुरुष समास"], ans: 2, exp: "चार हैं भुजाएं जिनकी (विष्णु) — विशेष अर्थ निकलने से यहाँ बहुव्रीहि समास है।" },
+    { subject: "General Hindi", q: "'अमृत' का पर्यायवाची शब्द इनमें से कौन-सा नहीं है?", options: ["सुधा", "पीयूष", "सोम", "अनिल"], ans: 3, exp: "'अनिल' हवा का पर्यायवाची है, जबकि सुधा, पीयूष और सोम अमृत के पर्यायवाची हैं।" },
+    { subject: "General Hindi", q: "'स्वागत' शब्द का सही संधि-विच्छेद क्या है?", options: ["स्व + आगत", "सु + आगत", "स्वा + गत", "स + आगत"], ans: 1, exp: "'सु + आगत = स्वागत' में यण् स्वर संधि है।" },
+    { subject: "General Hindi", q: "'आँख का तारा होना' मुहावरे का सही अर्थ क्या है?", options: ["बहुत दूर होना", "बहुत प्यारा होना", "धोखा देना", "ध्यान न देना"], ans: 1, exp: "'आँख का तारा होना' का अर्थ अत्यंत प्रिय या बहुत प्यारा होना है।" },
 
     // 4. Computer & India GK
-    {
-      subject: "Computer & GK",
-      q: "कंप्यूटर का मस्तिष्क (Brain of Computer) किसे कहा जाता है?",
-      options: ["RAM", "CPU", "Hard Disk", "Monitor"],
-      ans: 1,
-      exp: "CPU (Central Processing Unit) को कंप्यूटर का मस्तिष्क कहा जाता है।"
-    },
-    {
-      subject: "Computer & GK",
-      q: "MS Word में किसी टेक्स्ट को 'Copy' करने की शॉर्टकट कुंजी (Shortcut Key) क्या है?",
-      options: ["Ctrl + X", "Ctrl + V", "Ctrl + C", "Ctrl + Z"],
-      ans: 2,
-      exp: "Ctrl + C से Copy, Ctrl + X से Cut, Ctrl + V से Paste और Ctrl + Z से Undo होता है।"
-    },
-    {
-      subject: "Computer & GK",
-      q: "1 Gigabyte (GB) में कितने Megabyte (MB) होते हैं?",
-      options: ["512 MB", "1000 MB", "1024 MB", "2048 MB"],
-      ans: 2,
-      exp: "बाइनरी मेमोरी इकाई के अनुसार 1 GB = 1024 MB होता है।"
-    },
-    {
-      subject: "Computer & GK",
-      q: "भारतीय संविधान के किस अनुच्छेद में 'अस्पृश्यता का अंत' (Abolition of Untouchability) वर्णित है?",
-      options: ["अनुच्छेद 14", "अनुच्छेद 17", "अनुच्छेद 19", "अनुच्छेद 21"],
-      ans: 1,
-      exp: "संविधान के भाग-3 (मौलिक अधिकार) के अनुच्छेद 17 के तहत अस्पृश्यता को समाप्त किया गया है।"
-    },
-    {
-      subject: "Computer & GK",
-      q: "भारत में 'राष्ट्रीय मतदाता दिवस' कब मनाया जाता है?",
-      options: ["15 जनवरी", "25 जनवरी", "26 जनवरी", "12 जनवरी"],
-      ans: 1,
-      exp: "भारत निर्वाचन आयोग के स्थापना दिवस के उपलक्ष्य में हर वर्ष 25 जनवरी को राष्ट्रीय मतदाता दिवस मनाया जाता है।"
-    }
+    { subject: "Computer & GK", q: "कंप्यूटर का मस्तिष्क (Brain of Computer) किसे कहा जाता है?", options: ["RAM", "CPU", "Hard Disk", "Monitor"], ans: 1, exp: "CPU (Central Processing Unit) को कंप्यूटर का मस्तिष्क कहा जाता है।" },
+    { subject: "Computer & GK", q: "MS Word में टेक्स्ट को 'Copy' करने की शॉर्टकट कुंजी क्या है?", options: ["Ctrl + X", "Ctrl + V", "Ctrl + C", "Ctrl + Z"], ans: 2, exp: "Ctrl + C से Copy, Ctrl + X से Cut, Ctrl + V से Paste और Ctrl + Z से Undo होता है।" },
+    { subject: "Computer & GK", q: "1 Gigabyte (GB) में कितने Megabyte (MB) होते हैं?", options: ["512 MB", "1000 MB", "1024 MB", "2048 MB"], ans: 2, exp: "बाइनरी मेमोरी इकाई के अनुसार 1 GB = 1024 MB होता है।" },
+    { subject: "Computer & GK", q: "भारतीय संविधान के किस अनुच्छेद में 'अस्पृश्यता का अंत' वर्णित है?", options: ["अनुच्छेद 14", "अनुच्छेद 17", "अनुच्छेद 19", "अनुच्छेद 21"], ans: 1, exp: "संविधान के अनुच्छेद 17 में अस्पृश्यता का अंत (Abolition of Untouchability) दिया गया है।" },
+    { subject: "Computer & GK", q: "भारत में 'राष्ट्रीय मतदाता दिवस' कब मनाया जाता है?", options: ["15 जनवरी", "25 जनवरी", "26 जनवरी", "12 जनवरी"], ans: 1, exp: "हर वर्ष 25 जनवरी को राष्ट्रीय मतदाता दिवस मनाया जाता है।" },
+    { subject: "Computer & GK", q: "HTTP का पूरा रूप (Full Form) क्या है?", options: ["HyperText Transfer Protocol", "High Transfer Text Process", "Hyperlink Text Terminal Program", "Host Transfer Type Protocol"], ans: 0, exp: "HTTP का पूरा रूप HyperText Transfer Protocol है।" }
   ];
 
+  const STORAGE_KEY = "cg_rojgar_quiz_progress_v1";
+  let mergedBank = [...BASE_QUIZ_BANK];
   let selectedSubject = "ALL";
-  let dailyMode = false;
-  let scoreCorrect = 0;
-  let scoreAttempted = 0;
-  let answeredMap = {};
+  let dailyMode = true;
+  let reviewWrongOnly = false;
+  let visibleLimit = 10;
+  let answeredMap = {}; // qKey -> pickedOptionIndex
 
-  function getFilteredQuestions() {
-    let list = QUIZ_BANK.map((item, idx) => ({ ...item, _id: idx }));
+  function getQuestionKey(item) {
+    return `${item.subject}::${item.q}`.trim();
+  }
+
+  function loadSavedProgress() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && parsed.answeredMap) {
+          answeredMap = parsed.answeredMap;
+        }
+      }
+    } catch (_) {}
+  }
+
+  function saveProgress() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ answeredMap }));
+    } catch (_) {}
+  }
+
+  // Day-seeded shuffle so every day brings a fresh order without repeating randomly on click
+  function getDailyOrderedBank() {
+    const dayStr = new Date().toISOString().slice(0, 10);
+    let seed = 0;
+    for (let i = 0; i < dayStr.length; i++) {
+      seed = (seed * 31 + dayStr.charCodeAt(i)) >>> 0;
+    }
+    const arr = mergedBank.map((item, idx) => {
+      const h = ((seed ^ (idx * 2654435761)) >>> 0);
+      return { ...item, _key: getQuestionKey(item), _rand: h };
+    });
+    arr.sort((a, b) => a._rand - b._rand);
+    return arr;
+  }
+
+  function getActiveQuestions() {
+    let list = getDailyOrderedBank();
     if (selectedSubject !== "ALL") {
       list = list.filter(item => item.subject === selectedSubject);
     }
-    if (dailyMode) {
-      const dayNum = Math.floor(Date.now() / (24 * 60 * 60 * 1000));
-      const start = dayNum % list.length;
-      const rotated = [...list.slice(start), ...list.slice(0, start)];
-      return rotated.slice(0, 8);
+    if (reviewWrongOnly) {
+      list = list.filter(item => typeof answeredMap[item._key] === "number" && answeredMap[item._key] !== item.ans);
     }
-    return list;
+    const cap = dailyMode ? Math.min(visibleLimit, Math.max(10, list.length)) : Math.min(visibleLimit, list.length);
+    return { items: list.slice(0, cap), totalAvailable: list.length };
+  }
+
+  // Optional: Load extra auto-generated questions if stored in Supabase (e.g. slug === "quiz-auto-bank")
+  async function loadAutoQuizFromSupabase() {
+    if (!window.cgRojgarSupabase) return;
+    try {
+      const { data } = await window.cgRojgarSupabase
+        .from("jobs")
+        .select("details")
+        .eq("slug", "quiz-auto-bank")
+        .limit(1);
+      if (data && data[0] && data[0].details) {
+        const extra = JSON.parse(data[0].details);
+        if (Array.isArray(extra) && extra.length) {
+          const existingKeys = new Set(mergedBank.map(getQuestionKey));
+          for (const qItem of extra) {
+            if (qItem && qItem.q && Array.isArray(qItem.options) && qItem.options.length === 4 && typeof qItem.ans === "number") {
+              const k = getQuestionKey(qItem);
+              if (!existingKeys.has(k)) {
+                existingKeys.add(k);
+                mergedBank.push({
+                  subject: qItem.subject || "CG GK",
+                  q: qItem.q,
+                  options: qItem.options,
+                  ans: qItem.ans,
+                  exp: qItem.exp || "सही विकल्प नोट करें।"
+                });
+              }
+            }
+          }
+          renderQuizCards();
+        }
+      }
+    } catch (_) {}
   }
 
   function ensureQuizTab() {
     const mainEl = document.querySelector("main");
     if (!mainEl) return;
 
-    // 1. Add Navigation Tab Button
     const navEl = document.querySelector("header nav");
     if (navEl && !document.getElementById("nav-gkquiz")) {
       const btn = document.createElement("button");
@@ -3484,7 +3432,6 @@ Supabase से कनेक्शन नहीं हो पाया। ला
       else navEl.appendChild(btn);
     }
 
-    // 2. Add Quiz Section Panel
     if (!document.getElementById("tab-gkquiz")) {
       const sec = document.createElement("section");
       sec.id = "tab-gkquiz";
@@ -3492,41 +3439,54 @@ Supabase से कनेक्शन नहीं हो पाया। ला
       sec.innerHTML = `
         <div class="bg-gradient-to-r from-navy-900 via-indigo-950 to-navy-900 text-white rounded-2xl p-5 border-b-4 border-saffron-500 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <span class="text-xs font-bold uppercase tracking-wider text-amber-300">CGPSC • CG Vyapam • Police • Hostel Warden Practice</span>
-            <h2 class="text-xl sm:text-2xl font-extrabold mt-0.5">Subject-Wise CG GK &amp; MCQ Practice Test</h2>
-            <p class="text-xs text-slate-300 mt-1">विषय चुनें, विकल्प पर क्लिक करें और तुरंत सही उत्तर व व्याख्या (Explanation) देखें।</p>
+            <span class="text-xs font-bold uppercase tracking-wider text-amber-300">Daily Auto-Rotating Set • Subject-Wise MCQ Practice</span>
+            <h2 class="text-xl sm:text-2xl font-extrabold mt-0.5">CG GK &amp; MCQ Practice Hub</h2>
+            <p class="text-xs text-slate-300 mt-1">हर दिन नया क्रम और नए सवाल — विषय चुनें, उत्तर दें और तुरंत व्याख्या (Explanation) पढ़ें।</p>
           </div>
-          <div class="flex flex-wrap items-center gap-2 bg-white/10 border border-white/15 rounded-2xl px-4 py-2.5 text-xs">
+          <div class="flex flex-wrap items-center gap-2.5 bg-white/10 border border-white/15 rounded-2xl px-4 py-2.5 text-xs">
             <div><span class="text-slate-300">Score:</span> <strong id="quizScoreText" class="text-emerald-300 text-sm">0</strong></div>
             <span class="text-slate-500">|</span>
             <div><span class="text-slate-300">Attempted:</span> <strong id="quizAttemptText" class="text-amber-300 text-sm">0</strong></div>
             <span class="text-slate-500">|</span>
+            <div><span class="text-slate-300">Bank:</span> <strong id="quizBankCountText" class="text-sky-300 text-sm">${mergedBank.length}</strong></div>
             <button type="button" id="quizResetBtn" class="bg-rose-600 hover:bg-rose-700 text-white font-bold px-2.5 py-1 rounded-lg text-[11px]">Reset</button>
           </div>
         </div>
 
-        <!-- Subject Filter & Daily Mode Bar -->
         <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-2.5">
           <div id="quizSubjectPills" class="flex flex-wrap items-center gap-1.5">
-            <button type="button" data-subj="ALL" class="quiz-subj-btn bg-navy-900 text-white text-xs font-bold px-3 py-1.5 rounded-xl">All Subjects (21)</button>
+            <button type="button" data-subj="ALL" class="quiz-subj-btn bg-navy-900 text-white text-xs font-bold px-3 py-1.5 rounded-xl">All Subjects</button>
             <button type="button" data-subj="CG GK" class="quiz-subj-btn bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl">छत्तीसगढ़ GK</button>
             <button type="button" data-subj="CG Yojana & Culture" class="quiz-subj-btn bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl">योजना एवं संस्कृति</button>
             <button type="button" data-subj="General Hindi" class="quiz-subj-btn bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl">सामान्य हिंदी</button>
             <button type="button" data-subj="Computer & GK" class="quiz-subj-btn bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl">Computer &amp; India GK</button>
           </div>
-          <label class="inline-flex items-center gap-1.5 text-xs font-extrabold text-indigo-800 bg-indigo-50 border border-indigo-200 px-3 py-1.5 rounded-xl cursor-pointer">
-            <input type="checkbox" id="quizDailyToggle" /> 📅 Today's Daily 8-Question Set
-          </label>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="quizWrongReviewBtn" class="bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-extrabold px-3 py-1.5 rounded-xl transition">
+              ❌ गलत सवाल दोहराएं
+            </button>
+            <label class="inline-flex items-center gap-1.5 text-xs font-extrabold text-indigo-800 bg-indigo-50 border border-indigo-200 px-3 py-1.5 rounded-xl cursor-pointer">
+              <input type="checkbox" id="quizDailyToggle" checked /> 📅 Daily Auto-Rotate
+            </label>
+          </div>
         </div>
 
-        <!-- Questions Container -->
         <div id="quizQuestionsContainer" class="space-y-4"></div>
+
+        <div id="quizLoadMoreWrap" class="text-center pt-2">
+          <button type="button" id="quizLoadMoreBtn" class="bg-navy-900 hover:bg-saffron-600 text-white font-extrabold text-xs sm:text-sm px-6 py-3 rounded-xl shadow transition">
+            ➕ और प्रश्न लोड करें (More Practice Questions)
+          </button>
+        </div>
       `;
       mainEl.appendChild(sec);
 
       sec.querySelectorAll(".quiz-subj-btn").forEach(btn => {
         btn.addEventListener("click", () => {
           selectedSubject = btn.dataset.subj;
+          reviewWrongOnly = false;
+          visibleLimit = 10;
+          updateWrongBtnUI();
           sec.querySelectorAll(".quiz-subj-btn").forEach(b => {
             b.className = b.dataset.subj === selectedSubject
               ? "quiz-subj-btn bg-navy-900 text-white text-xs font-bold px-3 py-1.5 rounded-xl"
@@ -3536,38 +3496,86 @@ Supabase से कनेक्शन नहीं हो पाया। ला
         });
       });
 
+      document.getElementById("quizWrongReviewBtn")?.addEventListener("click", () => {
+        reviewWrongOnly = !reviewWrongOnly;
+        visibleLimit = 20;
+        updateWrongBtnUI();
+        renderQuizCards();
+      });
+
       document.getElementById("quizDailyToggle")?.addEventListener("change", (e) => {
         dailyMode = !!e.target.checked;
         renderQuizCards();
       });
 
+      document.getElementById("quizLoadMoreBtn")?.addEventListener("click", () => {
+        visibleLimit += 10;
+        renderQuizCards();
+      });
+
       document.getElementById("quizResetBtn")?.addEventListener("click", () => {
-        scoreCorrect = 0;
-        scoreAttempted = 0;
         answeredMap = {};
-        updateQuizScoreUI();
+        reviewWrongOnly = false;
+        visibleLimit = 10;
+        saveProgress();
+        updateWrongBtnUI();
         renderQuizCards();
       });
     }
   }
 
+  function updateWrongBtnUI() {
+    const btn = document.getElementById("quizWrongReviewBtn");
+    if (!btn) return;
+    btn.className = reviewWrongOnly
+      ? "bg-rose-600 text-white border border-rose-700 text-xs font-extrabold px-3 py-1.5 rounded-xl transition"
+      : "bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-extrabold px-3 py-1.5 rounded-xl transition";
+    btn.textContent = reviewWrongOnly ? "← सभी प्रश्न दिखाएं" : "❌ गलत सवाल दोहराएं";
+  }
+
   function updateQuizScoreUI() {
+    const bankEl = document.getElementById("quizBankCountText");
+    if (bankEl) bankEl.textContent = String(mergedBank.length);
+
+    let correct = 0;
+    let attempted = 0;
+    const bankLookup = new Map(mergedBank.map(q => [getQuestionKey(q), q.ans]));
+
+    for (const [k, picked] of Object.entries(answeredMap)) {
+      if (typeof picked === "number" && bankLookup.has(k)) {
+        attempted++;
+        if (bankLookup.get(k) === picked) correct++;
+      }
+    }
+
     const sEl = document.getElementById("quizScoreText");
     const aEl = document.getElementById("quizAttemptText");
-    if (sEl) sEl.textContent = String(scoreCorrect);
-    if (aEl) aEl.textContent = String(scoreAttempted);
+    if (sEl) sEl.textContent = String(correct);
+    if (aEl) aEl.textContent = String(attempted);
   }
 
   function renderQuizCards() {
     ensureQuizTab();
+    updateQuizScoreUI();
     const container = document.getElementById("quizQuestionsContainer");
+    const loadMoreWrap = document.getElementById("quizLoadMoreWrap");
     if (!container) return;
 
-    const questions = getFilteredQuestions();
+    const { items, totalAvailable } = getActiveQuestions();
     const letters = ["A", "B", "C", "D"];
 
-    container.innerHTML = questions.map((item, idx) => {
-      const picked = answeredMap[item._id];
+    if (!items.length) {
+      container.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 p-6 text-center text-xs sm:text-sm text-slate-600">${
+        reviewWrongOnly
+          ? "बढ़िया! अभी तक आपका कोई गलत उत्तर दर्ज नहीं है।"
+          : "इस विषय में अभी प्रश्न उपलब्ध नहीं हैं।"
+      }</div>`;
+      if (loadMoreWrap) loadMoreWrap.classList.add("hidden");
+      return;
+    }
+
+    container.innerHTML = items.map((item, idx) => {
+      const picked = answeredMap[item._key];
       const isAnswered = typeof picked === "number";
 
       const optionsHtml = item.options.map((opt, optIdx) => {
@@ -3590,7 +3598,7 @@ Supabase से कनेक्शन नहीं हो पाया। ला
         }
 
         return `
-          <button type="button" data-qid="${item._id}" data-opt="${optIdx}" ${isAnswered ? "disabled" : ""}
+          <button type="button" data-qkey="${escapeHtml(item._key)}" data-opt="${optIdx}" ${isAnswered ? "disabled" : ""}
             class="quiz-opt-btn w-full text-left border ${cls} rounded-xl px-3.5 py-2.5 text-xs sm:text-sm flex items-center gap-2.5 transition">
             <span class="w-6 h-6 rounded-lg border ${badgeCls} text-xs font-extrabold flex items-center justify-center shrink-0">${letters[optIdx]}</span>
             <span>${escapeHtml(opt)}</span>
@@ -3603,7 +3611,7 @@ Supabase से कनेक्शन नहीं हो पाया। ला
         <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-2xs space-y-3">
           <div class="flex items-center justify-between gap-2">
             <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800">${escapeHtml(item.subject)}</span>
-            <span class="text-[11px] font-bold text-slate-400">प्रश्न ${idx + 1} / ${questions.length}</span>
+            <span class="text-[11px] font-bold text-slate-400">प्रश्न ${idx + 1} / ${totalAvailable}</span>
           </div>
           <h3 class="text-sm sm:text-base font-extrabold text-navy-900 leading-snug">Q${idx + 1}. ${escapeHtml(item.q)}</h3>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${optionsHtml}</div>
@@ -3616,18 +3624,17 @@ Supabase से कनेक्शन नहीं हो पाया। ला
       `;
     }).join("");
 
+    if (loadMoreWrap) {
+      loadMoreWrap.classList.toggle("hidden", items.length >= totalAvailable);
+    }
+
     container.querySelectorAll(".quiz-opt-btn").forEach(btn => {
       btn.addEventListener("click", () => {
-        const qid = Number(btn.dataset.qid);
+        const qKey = btn.dataset.qkey;
         const opt = Number(btn.dataset.opt);
-        if (typeof answeredMap[qid] === "number") return;
-
-        answeredMap[qid] = opt;
-        scoreAttempted++;
-        if (QUIZ_BANK[qid] && QUIZ_BANK[qid].ans === opt) {
-          scoreCorrect++;
-        }
-        updateQuizScoreUI();
+        if (!qKey || typeof answeredMap[qKey] === "number") return;
+        answeredMap[qKey] = opt;
+        saveProgress();
         renderQuizCards();
       });
     });
@@ -3652,8 +3659,10 @@ Supabase से कनेक्शन नहीं हो पाया। ला
   };
 
   window.addEventListener("DOMContentLoaded", () => {
+    loadSavedProgress();
     ensureQuizTab();
     renderQuizCards();
+    setTimeout(loadAutoQuizFromSupabase, 900);
   });
 })();
 </script>
