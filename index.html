@@ -3135,9 +3135,67 @@ Supabase से कनेक्शन नहीं हो पाया। ला
       }
     });
   </script>
-  <!-- CG UNIVERSITY EXAM FORM, TIME TABLE & RESULT HUB -->
+<!-- ALL-IN-ONE: CLEAN VISITOR VIEW + CG UNIVERSITY + SUBJECT-WISE CG GK & MCQ QUIZ -->
 <script>
 (function () {
+  // ===================================================================
+  // 1. CLEAN VISITOR VIEW (HIDE SUPABASE STATUS & ADMIN TAB FROM PUBLIC)
+  // ===================================================================
+  function isAdminHash() {
+    return /^#admin\b/i.test(window.location.hash || "");
+  }
+
+  function applyCleanVisitorView() {
+    const adminAllowed = isAdminHash();
+
+    const badge = document.getElementById("systemStatusBadge");
+    const dot = document.getElementById("statusDot");
+    if (badge) badge.classList.toggle("hidden", !adminAllowed);
+    if (dot) dot.classList.toggle("hidden", !adminAllowed);
+
+    const adminNavBtn = document.getElementById("nav-admin");
+    if (adminNavBtn) {
+      adminNavBtn.classList.toggle("hidden", !adminAllowed);
+    }
+
+    if (adminAllowed && typeof switchTab === "function") {
+      switchTab("admin");
+    } else if (!adminAllowed) {
+      const adminSec = document.getElementById("tab-admin");
+      if (adminSec && !adminSec.classList.contains("hidden") && typeof switchTab === "function") {
+        switchTab("home");
+      }
+    }
+  }
+
+  // ===================================================================
+  // 2. SHARED HELPERS
+  // ===================================================================
+  function safeEsc(v) {
+    if (typeof escapeHtml === "function") return escapeHtml(v);
+    return String(v ?? "").replace(/[&<>"']/g, c => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+  }
+
+  function activateCleanTab(tabId) {
+    document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
+    document.getElementById(`tab-${tabId}`)?.classList.remove("hidden");
+    document.querySelectorAll(".nav-tab").forEach(btn => {
+      btn.classList.remove("bg-saffron-600", "text-white", "font-bold", "shadow");
+      btn.classList.add("bg-navy-800", "text-slate-200", "font-semibold");
+    });
+    const activeBtn = document.getElementById(`nav-${tabId}`);
+    if (activeBtn) {
+      activeBtn.classList.remove("bg-navy-800", "text-slate-200", "font-semibold");
+      activeBtn.classList.add("bg-saffron-600", "text-white", "font-bold", "shadow");
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // ===================================================================
+  // 3. CG UNIVERSITY FORM, TIME TABLE & RESULT HUB
+  // ===================================================================
   const CG_UNIVERSITIES = [
     { name: "Pt. Ravishankar Shukla Univ. (PRSU)", city: "Raipur", url: "https://exam.prsuuniv.in/" },
     { name: "CSVTU (Tech / Engg / Diploma)", city: "Bhilai", url: "https://csvtu.ac.in/" },
@@ -3154,29 +3212,26 @@ Supabase से कनेक्शन नहीं हो पाया। ला
   function isUniJob(job) {
     if (!job) return false;
     if (job.rawBoard === "university" || job.board === "university") return true;
-    const text = `${job.title || ""} ${job.department || ""} ${job.summary || ""}`;
-    return UNI_REGEX.test(text);
+    return UNI_REGEX.test(`${job.title || ""} ${job.department || ""} ${job.summary || ""}`);
   }
 
   function ensureUniversitySection() {
     const mainEl = document.querySelector("main");
+    const navEl = document.querySelector("header nav");
     if (!mainEl) return;
 
-    // 1. Add Navigation Tab Button if not already present
-    const navEl = document.querySelector("header nav");
     if (navEl && !document.getElementById("nav-university")) {
       const btn = document.createElement("button");
       btn.id = "nav-university";
       btn.type = "button";
       btn.className = "nav-tab bg-navy-800 text-slate-200 hover:bg-slate-700 font-semibold px-3.5 py-2 rounded-xl text-xs whitespace-nowrap flex items-center gap-1.5 transition";
-      btn.innerHTML = `<i class="fa-solid fa-graduation-cap text-amber-400"></i> CG University (Form/Result)`;
-      btn.addEventListener("click", () => openUniversityTab());
-      const adminBtn = document.getElementById("nav-admin");
-      if (adminBtn) navEl.insertBefore(btn, adminBtn);
+      btn.innerHTML = `<i class="fa-solid fa-graduation-cap text-amber-400"></i> CG University`;
+      btn.addEventListener("click", () => window.openUniversityTab());
+      const toolsBtn = document.getElementById("nav-tools");
+      if (toolsBtn) navEl.insertBefore(btn, toolsBtn);
       else navEl.appendChild(btn);
     }
 
-    // 2. Add University Tab Panel if not already present
     if (!document.getElementById("tab-university")) {
       const sec = document.createElement("section");
       sec.id = "tab-university";
@@ -3185,35 +3240,36 @@ Supabase से कनेक्शन नहीं हो पाया। ला
       const portalCards = CG_UNIVERSITIES.map(u => `
         <a href="${u.url}" target="_blank" rel="noopener noreferrer" class="bg-slate-50 hover:bg-white border border-slate-200 hover:border-indigo-500 rounded-xl p-3 flex items-center justify-between gap-2 transition">
           <div class="min-w-0">
-            <p class="text-xs font-extrabold text-navy-900 truncate">${escapeHtml(u.name)}</p>
-            <p class="text-[11px] text-slate-500">${escapeHtml(u.city)} • Official Portal</p>
+            <p class="text-xs font-extrabold text-navy-900 truncate">${safeEsc(u.name)}</p>
+            <p class="text-[11px] text-slate-500">${safeEsc(u.city)} • आधिकारिक वेबसाइट</p>
           </div>
-          <span class="bg-indigo-100 text-indigo-800 text-[10px] font-extrabold px-2 py-1 rounded-lg shrink-0">Open ↗</span>
+          <span class="bg-indigo-100 text-indigo-800 text-[10px] font-extrabold px-2 py-1 rounded-lg shrink-0">पोर्टल ↗</span>
         </a>
       `).join("");
 
       sec.innerHTML = `
         <div class="bg-indigo-950 text-white rounded-2xl p-5 border-b-4 border-amber-400 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <span class="text-xs font-bold uppercase tracking-wider text-amber-300">PRSU • CSVTU • ABVV • Durg • SGGU • Bastar • Raigarh • PSSOU</span>
-            <h2 class="text-xl sm:text-2xl font-extrabold mt-0.5">छत्तीसगढ़ यूनिवर्सिटी Exam Form, Time Table &amp; Result</h2>
-            <p class="text-xs text-indigo-200 mt-1">नोट: अपने कोर्स (UG/PG/NEP/Semester), Regular/Private/ATKT की अंतिम तिथि व परिणाम आधिकारिक पोर्टल पर अवश्य जांचें।</p>
+            <span class="text-xs font-bold uppercase tracking-wider text-amber-300">यूनिवर्सिटी अपडेट व आधिकारिक पोर्टल</span>
+            <h2 class="text-xl sm:text-2xl font-extrabold mt-0.5">छत्तीसगढ़ यूनिवर्सिटी फॉर्म, टाइम टेबल व रिज़ल्ट</h2>
+            <p class="text-xs text-indigo-200 mt-1">यहाँ ताज़ा सूचना/ख़बरें दिखती हैं; फॉर्म भरने या रिज़ल्ट देखने के लिए नीचे दिए आधिकारिक यूनिवर्सिटी पोर्टल पर अपने कोर्स/सेमेस्टर की अंतिम तिथि अवश्य जांचें।</p>
           </div>
-          <input id="uniSearchInput" type="text" placeholder="Search university, BA, B.Sc, Result..." class="bg-indigo-900 text-white placeholder-indigo-300 text-xs px-3.5 py-2.5 rounded-xl border border-indigo-700 sm:w-64" />
+          <input id="uniSearchInput" type="text" placeholder="यूनिवर्सिटी या कोर्स खोजें..." class="bg-indigo-900 text-white placeholder-indigo-300 text-xs px-3.5 py-2.5 rounded-xl border border-indigo-700 sm:w-64" />
         </div>
 
         <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-2.5">
-          <h3 class="text-xs sm:text-sm font-extrabold text-navy-900"><i class="fa-solid fa-link text-indigo-600 mr-1"></i> प्रमुख छत्तीसगढ़ यूनिवर्सिटीज़ के आधिकारिक पोर्टल</h3>
+          <h3 class="text-xs sm:text-sm font-extrabold text-navy-900"><i class="fa-solid fa-building-columns text-indigo-600 mr-1"></i> आधिकारिक यूनिवर्सिटी पोर्टल (Direct Links)</h3>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">${portalCards}</div>
         </div>
 
-        <div id="grid-university" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        <div class="space-y-2">
+          <h3 class="text-sm font-extrabold text-navy-900">ताज़ा यूनिवर्सिटी सूचनाएं एवं अपडेट</h3>
+          <div id="grid-university" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </div>
       `;
 
       mainEl.appendChild(sec);
-      document.getElementById("uniSearchInput")?.addEventListener("input", (e) => {
-        renderUniversityTab(e.target.value || "");
-      });
+      document.getElementById("uniSearchInput")?.addEventListener("input", (e) => renderUniversityTab(e.target.value || ""));
     }
   }
 
@@ -3230,7 +3286,7 @@ Supabase से कनेक्शन नहीं हो पाया। ला
     });
 
     if (!list.length) {
-      grid.innerHTML = `<div class="col-span-full bg-white p-6 rounded-2xl text-center text-xs text-slate-500 border border-slate-200">अभी कोई यूनिवर्सिटी फॉर्म या रिज़ल्ट अपडेट सूची में नहीं है। ऊपर दिए आधिकारिक यूनिवर्सिटी पोर्टल लिंक से सीधे जांच सकते हैं।</div>`;
+      grid.innerHTML = `<div class="col-span-full bg-white p-6 rounded-2xl text-center text-xs text-slate-500 border border-slate-200">अभी कोई नई यूनिवर्सिटी सूचना सूची में नहीं है। ऊपर दिए आधिकारिक यूनिवर्सिटी पोर्टल से सीधे जांच सकते हैं।</div>`;
       return;
     }
 
@@ -3238,15 +3294,15 @@ Supabase से कनेक्शन नहीं हो पाया। ला
       <article class="bg-white rounded-2xl border border-slate-200 hover:border-indigo-500 p-4 shadow-2xs flex flex-col justify-between gap-3">
         <div class="space-y-1.5">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border bg-indigo-100 text-indigo-800 border-indigo-200">CG University Update</span>
-            <span class="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-full">${escapeHtml(job.district)}</span>
+            <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border bg-indigo-100 text-indigo-800 border-indigo-200">अपडेट / सूचना</span>
+            <span class="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-full">${safeEsc(job.district)}</span>
           </div>
-          <h4 onclick="openJobModal('${escapeHtml(job.id)}')" class="text-sm sm:text-base font-extrabold text-navy-900 hover:text-indigo-700 cursor-pointer">${escapeHtml(job.title)}</h4>
-          <p class="text-xs text-slate-500">${escapeHtml(job.department)}</p>
+          <h4 onclick="openJobModal('${safeEsc(job.id)}')" class="text-sm sm:text-base font-extrabold text-navy-900 hover:text-indigo-700 cursor-pointer">${safeEsc(job.title)}</h4>
+          <p class="text-xs text-slate-500">${safeEsc(job.department)}</p>
         </div>
         <div class="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span class="text-emerald-700 font-bold">${escapeHtml(job.lastDate)}</span>
-          <button onclick="openJobModal('${escapeHtml(job.id)}')" class="bg-indigo-900 hover:bg-indigo-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition">विवरण देखें ↗</button>
+          <span class="text-emerald-700 font-bold">${safeEsc(job.lastDate)}</span>
+          <button onclick="openJobModal('${safeEsc(job.id)}')" class="bg-indigo-900 hover:bg-indigo-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition">विवरण देखें ↗</button>
         </div>
       </article>
     `).join("");
@@ -3254,60 +3310,31 @@ Supabase से कनेक्शन नहीं हो पाया। ला
 
   window.openUniversityTab = function () {
     ensureUniversitySection();
-    if (typeof switchTab === "function") {
-      currentTab = "university";
-      document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
-      document.getElementById("tab-university")?.classList.remove("hidden");
-      document.querySelectorAll(".nav-tab").forEach(btn => {
-        btn.classList.remove("bg-saffron-600", "text-white", "font-bold", "shadow");
-        btn.classList.add("bg-navy-800", "text-slate-200", "font-semibold");
-      });
-      const activeBtn = document.getElementById("nav-university");
-      if (activeBtn) {
-        activeBtn.classList.remove("bg-navy-800", "text-slate-200", "font-semibold");
-        activeBtn.classList.add("bg-saffron-600", "text-white", "font-bold", "shadow");
-      }
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
+    if (typeof currentTab !== "undefined") currentTab = "university";
+    activateCleanTab("university");
     renderUniversityTab(document.getElementById("uniSearchInput")?.value || "");
   };
 
-  window.addEventListener("DOMContentLoaded", () => {
-    ensureUniversitySection();
-    const origRenderAll = window.renderAllBoardsAndTables;
-    if (typeof origRenderAll === "function") {
-      window.renderAllBoardsAndTables = function () {
-        origRenderAll();
-        renderUniversityTab(document.getElementById("uniSearchInput")?.value || "");
-      };
-    }
-    renderUniversityTab();
-  });
-})();
-</script>
- <!-- UNLIMITED & DAILY AUTO-ROTATING CG GK + MCQ PRACTICE HUB -->
-<script>
-(function () {
+  // ===================================================================
+  // 4. SUBJECT-WISE CG GK & MCQ QUIZ HUB
+  // ===================================================================
   const BASE_QUIZ_BANK = [
-    // 1. CG GK & Geography
     { subject: "CG GK", q: "छत्तीसगढ़ राज्य का गठन कब हुआ था?", options: ["1 नवंबर 2000", "15 नवंबर 2000", "9 नवंबर 2000", "1 नवंबर 2001"], ans: 0, exp: "1 नवंबर 2000 को मध्यप्रदेश से अलग होकर छत्तीसगढ़ देश का 26वां राज्य बना।" },
     { subject: "CG GK", q: "छत्तीसगढ़ का सबसे ऊँचा जलप्रपात कौन-सा है?", options: ["चित्रकोट जलप्रपात", "तीरथगढ़ जलप्रपात", "अमृतधारा जलप्रपात", "रक्सगंडा जलप्रपात"], ans: 1, exp: "कांगेर घाटी (बस्तर) में स्थित तीरथगढ़ जलप्रपात छत्तीसगढ़ का सबसे ऊँचा जलप्रपात है; चित्रकोट सबसे चौड़ा है।" },
     { subject: "CG GK", q: "छत्तीसगढ़ में कुल कितने प्रशासनिक जिले हैं?", options: ["27 जिले", "28 जिले", "31 जिले", "33 जिले"], ans: 3, exp: "छत्तीसगढ़ में कुल 33 जिले और 5 संभाग (रायपुर, बिलासपुर, दुर्ग, बस्तर, सरगुजा) हैं।" },
     { subject: "CG GK", q: "महानदी का उद्गम छत्तीसगढ़ के किस स्थान से होता है?", options: ["सिहावा पर्वत (धमतरी)", "अमरकंटक", "मैनपाट", "बैलाडीला"], ans: 0, exp: "महानदी का उद्गम धमतरी जिले की नगरी तहसील स्थित सिहावा पर्वत से होता है।" },
     { subject: "CG GK", q: "छत्तीसगढ़ की सबसे ऊँची चोटी 'गौरलाटा' किस जिले में स्थित है?", options: ["सरगुजा", "जशपुर", "बलरामपुर", "कोरबा"], ans: 2, exp: "गौरलाटा (1,225 मीटर) बलरामपुर-रामानुजगंज जिले के सामरी पाट क्षेत्र में स्थित है।" },
     { subject: "CG GK", q: "छत्तीसगढ़ का 'प्रयाग' किस संगम स्थल को कहा जाता है?", options: ["शिवरीनारायण", "राजिम", "सिरपुर", "रतनपुर"], ans: 1, exp: "महानदी, पैरी और सोंढूर के संगम पर स्थित राजिम (गरियाबंद) को छत्तीसगढ़ का प्रयाग कहा जाता है।" },
-    { subject: "CG GK", q: "इंद्रावती राष्ट्रीय उद्यान किस जिले में स्थित है?", options: ["बस्तर", "बीजापुर", "कांकेर", "नारायणपुर"], ans: 1, exp: "इंद्रावती राष्ट्रीय उद्यान बीजापुर जिले में स्थित है और इसे 1983 में प्रोजेक्ट टाइगर में शामिल किया गया था।" },
-    { subject: "CG GK", q: "छत्तीसगढ़ में 'डालिम्बा' या 'कोदो-कुटकी' किस प्रकार की फसलें हैं?", options: ["नकदी फसलें", "मोटे अनाज / मिलेट्स", "बागवानी फसलें", "रबी की दलहन"], ans: 1, exp: "कोदो, कुटकी और रागी छत्तीसगढ़ के पारंपरिक मिलेट्स (मोटे अनाज) हैं।" },
+    { subject: "CG GK", q: "इंद्रावती राष्ट्रीय उद्यान किस जिले में स्थित है?", options: ["बस्तर", "बीजापुर", "कांकेर", "नारायणपुर"], ans: 1, exp: "इंद्रावती राष्ट्रीय उद्यान बीजापुर जिले में स्थित है।" },
+    { subject: "CG GK", q: "कोदो-कुटकी छत्तीसगढ़ में किस वर्ग की फसलें हैं?", options: ["नकदी फसलें", "मोटे अनाज / मिलेट्स", "बागवानी फसलें", "रबी दलहन"], ans: 1, exp: "कोदो, कुटकी और रागी छत्तीसगढ़ के पारंपरिक मिलेट्स (मोटे अनाज) हैं।" },
 
-    // 2. CG Yojana & Culture
     { subject: "CG Yojana & Culture", q: "प्रसिद्ध लोकनाट्य 'पंडवानी' की विश्वविख्यात कलाकार कौन हैं?", options: ["ममता चंद्राकर", "तीजन बाई", "फूलबासन बाई", "शकुंतला वर्मा"], ans: 1, exp: "तीजन बाई पंडवानी की प्रसिद्ध गायिका हैं, जिन्हें पद्म विभूषण से सम्मानित किया गया है।" },
     { subject: "CG Yojana & Culture", q: "छत्तीसगढ़ में 'हरेली' पर्व किस माह में मनाया जाता है?", options: ["भाद्रपद", "श्रावण (सावन)", "आश्विन", "कार्तिक"], ans: 1, exp: "हरेली छत्तीसगढ़ का पहला प्रमुख लोक पर्व है, जो श्रावण मास में मनाया जाता है।" },
-    { subject: "CG Yojana & Culture", q: "बस्तर का प्रसिद्ध 'दशहरा' पर्व कितने दिनों तक चलता है?", options: ["10 दिन", "45 दिन", "75 दिन", "108 दिन"], ans: 2, exp: "बस्तर दशहरा लगभग 75 दिनों तक चलने वाला विश्व प्रसिद्ध पारंपरिक पर्व है।" },
+    { subject: "CG Yojana & Culture", q: "बस्तर का प्रसिद्ध 'दशहरा' पर्व कितने दिनों तक चलता है?", options: ["10 दिन", "45 दिन", "75 दिन", "108 दिन"], ans: 2, exp: "बस्तर दशहरा लगभग 75 दिनों तक चलने वाला पारंपरिक पर्व है।" },
     { subject: "CG Yojana & Culture", q: "'सुआ नृत्य' छत्तीसगढ़ में किस अवसर पर किया जाता है?", options: ["होली", "दीपावली / गौरा-गौरी", "पोला", "छेरछेरा"], ans: 1, exp: "सुआ नृत्य दीपावली के समय महिलाओं द्वारा मिट्टी के तोते (सुआ) रखकर किया जाता है।" },
-    { subject: "CG Yojana & Culture", q: "'छेरछेरा' तिहार मुख्य रूप से किस फसल के खलिहान में आने के बाद मनाया जाता है?", options: ["चना", "धान", "गेहूं", "अलसी"], ans: 1, exp: "पौष पूर्णिमा के आसपास मनाया जाने वाला छेरछेरा धान की फसल घर आने की खुशी और दान-पुण्य से जुड़ा है।" },
-    { subject: "CG Yojana & Culture", q: "'राउत नाचा' किस समुदाय का पारंपरिक लोक नृत्य है?", options: ["यादव / राउत समुदाय", "बैगा समुदाय", "कोरवा समुदाय", "कंवर समुदाय"], ans: 0, exp: "राउत नाचा छत्तीसगढ़ में यादव/राउत समुदाय का पारंपरिक नृत्य है, जो देवउठनी एकादशी के बाद होता है।" },
+    { subject: "CG Yojana & Culture", q: "'छेरछेरा' तिहार मुख्य रूप से किस समय मनाया जाता है?", options: ["पौष पूर्णिमा के आसपास", "चैत्र नवरात्रि", "वैशाख अमावस्या", "कार्तिक पूर्णिमा"], ans: 0, exp: "छेरछेरा पौष पूर्णिमा के आसपास धान की फसल के सम्मान और दान-पुण्य से जुड़ा पर्व है।" },
+    { subject: "CG Yojana & Culture", q: "'राउत नाचा' किस समुदाय का पारंपरिक लोक नृत्य है?", options: ["यादव / राउत समुदाय", "बैगा समुदाय", "कोरवा समुदाय", "कंवर समुदाय"], ans: 0, exp: "राउत नाचा छत्तीसगढ़ में यादव/राउत समुदाय का पारंपरिक लोक नृत्य है।" },
 
-    // 3. General Hindi
     { subject: "General Hindi", q: "'जो सब कुछ जानता हो' वाक्यांश के लिए एक शब्द क्या है?", options: ["अल्पज्ञ", "सर्वज्ञ", "ज्ञानी", "विद्वान"], ans: 1, exp: "जो सब कुछ जानता हो उसे 'सर्वज्ञ' कहते हैं।" },
     { subject: "General Hindi", q: "'कवि' शब्द का शुद्ध स्त्रीलिंग रूप क्या है?", options: ["कवियत्री", "कवयित्री", "कविइत्री", "कवयीत्री"], ans: 1, exp: "वर्तनी की दृष्टि से 'कवयित्री' शुद्ध स्त्रीलिंग रूप है।" },
     { subject: "General Hindi", q: "'चतुर्भुज' शब्द में कौन-सा समास है?", options: ["द्वंद्व समास", "अव्ययीभाव समास", "बहुव्रीहि समास", "तत्पुरुष समास"], ans: 2, exp: "चार हैं भुजाएं जिनकी (विष्णु) — विशेष अर्थ निकलने से यहाँ बहुव्रीहि समास है।" },
@@ -3315,97 +3342,75 @@ Supabase से कनेक्शन नहीं हो पाया। ला
     { subject: "General Hindi", q: "'स्वागत' शब्द का सही संधि-विच्छेद क्या है?", options: ["स्व + आगत", "सु + आगत", "स्वा + गत", "स + आगत"], ans: 1, exp: "'सु + आगत = स्वागत' में यण् स्वर संधि है।" },
     { subject: "General Hindi", q: "'आँख का तारा होना' मुहावरे का सही अर्थ क्या है?", options: ["बहुत दूर होना", "बहुत प्यारा होना", "धोखा देना", "ध्यान न देना"], ans: 1, exp: "'आँख का तारा होना' का अर्थ अत्यंत प्रिय या बहुत प्यारा होना है।" },
 
-    // 4. Computer & India GK
     { subject: "Computer & GK", q: "कंप्यूटर का मस्तिष्क (Brain of Computer) किसे कहा जाता है?", options: ["RAM", "CPU", "Hard Disk", "Monitor"], ans: 1, exp: "CPU (Central Processing Unit) को कंप्यूटर का मस्तिष्क कहा जाता है।" },
     { subject: "Computer & GK", q: "MS Word में टेक्स्ट को 'Copy' करने की शॉर्टकट कुंजी क्या है?", options: ["Ctrl + X", "Ctrl + V", "Ctrl + C", "Ctrl + Z"], ans: 2, exp: "Ctrl + C से Copy, Ctrl + X से Cut, Ctrl + V से Paste और Ctrl + Z से Undo होता है।" },
     { subject: "Computer & GK", q: "1 Gigabyte (GB) में कितने Megabyte (MB) होते हैं?", options: ["512 MB", "1000 MB", "1024 MB", "2048 MB"], ans: 2, exp: "बाइनरी मेमोरी इकाई के अनुसार 1 GB = 1024 MB होता है।" },
-    { subject: "Computer & GK", q: "भारतीय संविधान के किस अनुच्छेद में 'अस्पृश्यता का अंत' वर्णित है?", options: ["अनुच्छेद 14", "अनुच्छेद 17", "अनुच्छेद 19", "अनुच्छेद 21"], ans: 1, exp: "संविधान के अनुच्छेद 17 में अस्पृश्यता का अंत (Abolition of Untouchability) दिया गया है।" },
+    { subject: "Computer & GK", q: "भारतीय संविधान के किस अनुच्छेद में 'अस्पृश्यता का अंत' वर्णित है?", options: ["अनुच्छेद 14", "अनुच्छेद 17", "अनुच्छेद 19", "अनुच्छेद 21"], ans: 1, exp: "संविधान के अनुच्छेद 17 में अस्पृश्यता का अंत दिया गया है।" },
     { subject: "Computer & GK", q: "भारत में 'राष्ट्रीय मतदाता दिवस' कब मनाया जाता है?", options: ["15 जनवरी", "25 जनवरी", "26 जनवरी", "12 जनवरी"], ans: 1, exp: "हर वर्ष 25 जनवरी को राष्ट्रीय मतदाता दिवस मनाया जाता है।" },
     { subject: "Computer & GK", q: "HTTP का पूरा रूप (Full Form) क्या है?", options: ["HyperText Transfer Protocol", "High Transfer Text Process", "Hyperlink Text Terminal Program", "Host Transfer Type Protocol"], ans: 0, exp: "HTTP का पूरा रूप HyperText Transfer Protocol है।" }
   ];
 
-  const STORAGE_KEY = "cg_rojgar_quiz_progress_v1";
+  const QUIZ_STORAGE_KEY = "cg_rojgar_quiz_clean_v1";
   let mergedBank = [...BASE_QUIZ_BANK];
   let selectedSubject = "ALL";
   let dailyMode = true;
   let reviewWrongOnly = false;
   let visibleLimit = 10;
-  let answeredMap = {}; // qKey -> pickedOptionIndex
+  let answeredMap = {};
 
   function getQuestionKey(item) {
     return `${item.subject}::${item.q}`.trim();
   }
 
-  function loadSavedProgress() {
+  function loadQuizProgress() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(QUIZ_STORAGE_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object" && parsed.answeredMap) {
-          answeredMap = parsed.answeredMap;
-        }
+        const p = JSON.parse(raw);
+        if (p && typeof p.answeredMap === "object") answeredMap = p.answeredMap;
       }
     } catch (_) {}
   }
 
-  function saveProgress() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ answeredMap }));
-    } catch (_) {}
+  function saveQuizProgress() {
+    try { localStorage.setItem(QUIZ_STORAGE_KEY, JSON.stringify({ answeredMap })); } catch (_) {}
   }
 
-  // Day-seeded shuffle so every day brings a fresh order without repeating randomly on click
   function getDailyOrderedBank() {
     const dayStr = new Date().toISOString().slice(0, 10);
     let seed = 0;
-    for (let i = 0; i < dayStr.length; i++) {
-      seed = (seed * 31 + dayStr.charCodeAt(i)) >>> 0;
-    }
-    const arr = mergedBank.map((item, idx) => {
-      const h = ((seed ^ (idx * 2654435761)) >>> 0);
-      return { ...item, _key: getQuestionKey(item), _rand: h };
-    });
-    arr.sort((a, b) => a._rand - b._rand);
+    for (let i = 0; i < dayStr.length; i++) seed = (seed * 31 + dayStr.charCodeAt(i)) >>> 0;
+    const arr = mergedBank.map((item, idx) => ({
+      ...item,
+      _key: getQuestionKey(item),
+      _rand: dailyMode ? (((seed ^ (idx * 2654435761)) >>> 0)) : idx
+    }));
+    if (dailyMode) arr.sort((a, b) => a._rand - b._rand);
     return arr;
   }
 
-  function getActiveQuestions() {
+  function getActiveQuizQuestions() {
     let list = getDailyOrderedBank();
-    if (selectedSubject !== "ALL") {
-      list = list.filter(item => item.subject === selectedSubject);
-    }
-    if (reviewWrongOnly) {
-      list = list.filter(item => typeof answeredMap[item._key] === "number" && answeredMap[item._key] !== item.ans);
-    }
-    const cap = dailyMode ? Math.min(visibleLimit, Math.max(10, list.length)) : Math.min(visibleLimit, list.length);
+    if (selectedSubject !== "ALL") list = list.filter(i => i.subject === selectedSubject);
+    if (reviewWrongOnly) list = list.filter(i => typeof answeredMap[i._key] === "number" && answeredMap[i._key] !== i.ans);
+    const cap = Math.min(visibleLimit, list.length);
     return { items: list.slice(0, cap), totalAvailable: list.length };
   }
 
-  // Optional: Load extra auto-generated questions if stored in Supabase (e.g. slug === "quiz-auto-bank")
   async function loadAutoQuizFromSupabase() {
     if (!window.cgRojgarSupabase) return;
     try {
-      const { data } = await window.cgRojgarSupabase
-        .from("jobs")
-        .select("details")
-        .eq("slug", "quiz-auto-bank")
-        .limit(1);
+      const { data } = await window.cgRojgarSupabase.from("jobs").select("details").eq("slug", "quiz-auto-bank").limit(1);
       if (data && data[0] && data[0].details) {
         const extra = JSON.parse(data[0].details);
-        if (Array.isArray(extra) && extra.length) {
-          const existingKeys = new Set(mergedBank.map(getQuestionKey));
-          for (const qItem of extra) {
-            if (qItem && qItem.q && Array.isArray(qItem.options) && qItem.options.length === 4 && typeof qItem.ans === "number") {
-              const k = getQuestionKey(qItem);
-              if (!existingKeys.has(k)) {
-                existingKeys.add(k);
-                mergedBank.push({
-                  subject: qItem.subject || "CG GK",
-                  q: qItem.q,
-                  options: qItem.options,
-                  ans: qItem.ans,
-                  exp: qItem.exp || "सही विकल्प नोट करें।"
-                });
+        if (Array.isArray(extra)) {
+          const seen = new Set(mergedBank.map(getQuestionKey));
+          for (const q of extra) {
+            if (q && q.q && Array.isArray(q.options) && q.options.length === 4 && typeof q.ans === "number") {
+              const k = getQuestionKey(q);
+              if (!seen.has(k)) {
+                seen.add(k);
+                mergedBank.push({ subject: q.subject || "CG GK", q: q.q, options: q.options, ans: q.ans, exp: q.exp || "सही विकल्प नोट करें।" });
               }
             }
           }
@@ -3417,18 +3422,18 @@ Supabase से कनेक्शन नहीं हो पाया। ला
 
   function ensureQuizTab() {
     const mainEl = document.querySelector("main");
+    const navEl = document.querySelector("header nav");
     if (!mainEl) return;
 
-    const navEl = document.querySelector("header nav");
     if (navEl && !document.getElementById("nav-gkquiz")) {
       const btn = document.createElement("button");
       btn.id = "nav-gkquiz";
       btn.type = "button";
       btn.className = "nav-tab bg-navy-800 text-slate-200 hover:bg-slate-700 font-semibold px-3.5 py-2 rounded-xl text-xs whitespace-nowrap flex items-center gap-1.5 transition";
-      btn.innerHTML = `<i class="fa-solid fa-brain text-amber-300"></i> CG GK &amp; MCQ Quiz`;
-      btn.addEventListener("click", () => openGkQuizTab());
-      const adminBtn = document.getElementById("nav-admin");
-      if (adminBtn) navEl.insertBefore(btn, adminBtn);
+      btn.innerHTML = `<i class="fa-solid fa-brain text-amber-300"></i> CG GK Quiz`;
+      btn.addEventListener("click", () => window.openGkQuizTab());
+      const toolsBtn = document.getElementById("nav-tools");
+      if (toolsBtn) navEl.insertBefore(btn, toolsBtn);
       else navEl.appendChild(btn);
     }
 
@@ -3439,34 +3444,30 @@ Supabase से कनेक्शन नहीं हो पाया। ला
       sec.innerHTML = `
         <div class="bg-gradient-to-r from-navy-900 via-indigo-950 to-navy-900 text-white rounded-2xl p-5 border-b-4 border-saffron-500 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <span class="text-xs font-bold uppercase tracking-wider text-amber-300">Daily Auto-Rotating Set • Subject-Wise MCQ Practice</span>
-            <h2 class="text-xl sm:text-2xl font-extrabold mt-0.5">CG GK &amp; MCQ Practice Hub</h2>
-            <p class="text-xs text-slate-300 mt-1">हर दिन नया क्रम और नए सवाल — विषय चुनें, उत्तर दें और तुरंत व्याख्या (Explanation) पढ़ें।</p>
+            <span class="text-xs font-bold uppercase tracking-wider text-amber-300">विषयवार अभ्यास • रोज़ नया क्रम</span>
+            <h2 class="text-xl sm:text-2xl font-extrabold mt-0.5">CG GK &amp; MCQ Practice Quiz</h2>
+            <p class="text-xs text-slate-300 mt-1">विषय चुनें, किसी एक विकल्प पर क्लिक करें और तुरंत सही उत्तर व व्याख्या देखें।</p>
           </div>
           <div class="flex flex-wrap items-center gap-2.5 bg-white/10 border border-white/15 rounded-2xl px-4 py-2.5 text-xs">
             <div><span class="text-slate-300">Score:</span> <strong id="quizScoreText" class="text-emerald-300 text-sm">0</strong></div>
             <span class="text-slate-500">|</span>
             <div><span class="text-slate-300">Attempted:</span> <strong id="quizAttemptText" class="text-amber-300 text-sm">0</strong></div>
-            <span class="text-slate-500">|</span>
-            <div><span class="text-slate-300">Bank:</span> <strong id="quizBankCountText" class="text-sky-300 text-sm">${mergedBank.length}</strong></div>
             <button type="button" id="quizResetBtn" class="bg-rose-600 hover:bg-rose-700 text-white font-bold px-2.5 py-1 rounded-lg text-[11px]">Reset</button>
           </div>
         </div>
 
         <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-2.5">
           <div id="quizSubjectPills" class="flex flex-wrap items-center gap-1.5">
-            <button type="button" data-subj="ALL" class="quiz-subj-btn bg-navy-900 text-white text-xs font-bold px-3 py-1.5 rounded-xl">All Subjects</button>
+            <button type="button" data-subj="ALL" class="quiz-subj-btn bg-navy-900 text-white text-xs font-bold px-3 py-1.5 rounded-xl">सभी विषय</button>
             <button type="button" data-subj="CG GK" class="quiz-subj-btn bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl">छत्तीसगढ़ GK</button>
-            <button type="button" data-subj="CG Yojana & Culture" class="quiz-subj-btn bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl">योजना एवं संस्कृति</button>
+            <button type="button" data-subj="CG Yojana & Culture" class="quiz-subj-btn bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl">योजना व संस्कृति</button>
             <button type="button" data-subj="General Hindi" class="quiz-subj-btn bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl">सामान्य हिंदी</button>
-            <button type="button" data-subj="Computer & GK" class="quiz-subj-btn bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl">Computer &amp; India GK</button>
+            <button type="button" data-subj="Computer & GK" class="quiz-subj-btn bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl">Computer व GK</button>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <button type="button" id="quizWrongReviewBtn" class="bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-extrabold px-3 py-1.5 rounded-xl transition">
-              ❌ गलत सवाल दोहराएं
-            </button>
+            <button type="button" id="quizWrongReviewBtn" class="bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-extrabold px-3 py-1.5 rounded-xl transition">❌ गलत सवाल दोहराएं</button>
             <label class="inline-flex items-center gap-1.5 text-xs font-extrabold text-indigo-800 bg-indigo-50 border border-indigo-200 px-3 py-1.5 rounded-xl cursor-pointer">
-              <input type="checkbox" id="quizDailyToggle" checked /> 📅 Daily Auto-Rotate
+              <input type="checkbox" id="quizDailyToggle" checked /> रोज़ नया क्रम
             </label>
           </div>
         </div>
@@ -3474,9 +3475,7 @@ Supabase से कनेक्शन नहीं हो पाया। ला
         <div id="quizQuestionsContainer" class="space-y-4"></div>
 
         <div id="quizLoadMoreWrap" class="text-center pt-2">
-          <button type="button" id="quizLoadMoreBtn" class="bg-navy-900 hover:bg-saffron-600 text-white font-extrabold text-xs sm:text-sm px-6 py-3 rounded-xl shadow transition">
-            ➕ और प्रश्न लोड करें (More Practice Questions)
-          </button>
+          <button type="button" id="quizLoadMoreBtn" class="bg-navy-900 hover:bg-saffron-600 text-white font-extrabold text-xs sm:text-sm px-6 py-3 rounded-xl shadow transition">➕ और प्रश्न लोड करें</button>
         </div>
       `;
       mainEl.appendChild(sec);
@@ -3517,7 +3516,7 @@ Supabase से कनेक्शन नहीं हो पाया। ला
         answeredMap = {};
         reviewWrongOnly = false;
         visibleLimit = 10;
-        saveProgress();
+        saveQuizProgress();
         updateWrongBtnUI();
         renderQuizCards();
       });
@@ -3534,20 +3533,14 @@ Supabase से कनेक्शन नहीं हो पाया। ला
   }
 
   function updateQuizScoreUI() {
-    const bankEl = document.getElementById("quizBankCountText");
-    if (bankEl) bankEl.textContent = String(mergedBank.length);
-
-    let correct = 0;
-    let attempted = 0;
-    const bankLookup = new Map(mergedBank.map(q => [getQuestionKey(q), q.ans]));
-
+    let correct = 0, attempted = 0;
+    const lookup = new Map(mergedBank.map(q => [getQuestionKey(q), q.ans]));
     for (const [k, picked] of Object.entries(answeredMap)) {
-      if (typeof picked === "number" && bankLookup.has(k)) {
+      if (typeof picked === "number" && lookup.has(k)) {
         attempted++;
-        if (bankLookup.get(k) === picked) correct++;
+        if (lookup.get(k) === picked) correct++;
       }
     }
-
     const sEl = document.getElementById("quizScoreText");
     const aEl = document.getElementById("quizAttemptText");
     if (sEl) sEl.textContent = String(correct);
@@ -3558,50 +3551,46 @@ Supabase से कनेक्शन नहीं हो पाया। ला
     ensureQuizTab();
     updateQuizScoreUI();
     const container = document.getElementById("quizQuestionsContainer");
-    const loadMoreWrap = document.getElementById("quizLoadMoreWrap");
+    const moreWrap = document.getElementById("quizLoadMoreWrap");
     if (!container) return;
 
-    const { items, totalAvailable } = getActiveQuestions();
+    const { items, totalAvailable } = getActiveQuizQuestions();
     const letters = ["A", "B", "C", "D"];
 
     if (!items.length) {
       container.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 p-6 text-center text-xs sm:text-sm text-slate-600">${
-        reviewWrongOnly
-          ? "बढ़िया! अभी तक आपका कोई गलत उत्तर दर्ज नहीं है।"
-          : "इस विषय में अभी प्रश्न उपलब्ध नहीं हैं।"
+        reviewWrongOnly ? "अभी तक आपका कोई गलत उत्तर दर्ज नहीं है।" : "इस विषय में अभी प्रश्न उपलब्ध नहीं हैं।"
       }</div>`;
-      if (loadMoreWrap) loadMoreWrap.classList.add("hidden");
+      if (moreWrap) moreWrap.classList.add("hidden");
       return;
     }
 
     container.innerHTML = items.map((item, idx) => {
       const picked = answeredMap[item._key];
-      const isAnswered = typeof picked === "number";
+      const done = typeof picked === "number";
 
-      const optionsHtml = item.options.map((opt, optIdx) => {
+      const optsHtml = item.options.map((opt, oIdx) => {
         let cls = "bg-slate-50 hover:bg-indigo-50 border-slate-200 text-slate-800";
-        let badgeCls = "bg-white border-slate-300 text-slate-700";
+        let bCls = "bg-white border-slate-300 text-slate-700";
         let icon = "";
-
-        if (isAnswered) {
-          if (optIdx === item.ans) {
+        if (done) {
+          if (oIdx === item.ans) {
             cls = "bg-emerald-50 border-emerald-500 text-emerald-950 font-bold";
-            badgeCls = "bg-emerald-600 border-emerald-600 text-white";
+            bCls = "bg-emerald-600 border-emerald-600 text-white";
             icon = `<i class="fa-solid fa-circle-check text-emerald-600 ml-auto"></i>`;
           } else if (optIdx === picked) {
             cls = "bg-rose-50 border-rose-500 text-rose-950 font-bold";
-            badgeCls = "bg-rose-600 border-rose-600 text-white";
+            bCls = "bg-rose-600 border-rose-600 text-white";
             icon = `<i class="fa-solid fa-circle-xmark text-rose-600 ml-auto"></i>`;
           } else {
             cls = "bg-slate-50 border-slate-200 text-slate-400 opacity-75";
           }
         }
-
         return `
-          <button type="button" data-qkey="${escapeHtml(item._key)}" data-opt="${optIdx}" ${isAnswered ? "disabled" : ""}
+          <button type="button" data-qkey="${safeEsc(item._key)}" data-opt="${oIdx}" ${done ? "disabled" : ""}
             class="quiz-opt-btn w-full text-left border ${cls} rounded-xl px-3.5 py-2.5 text-xs sm:text-sm flex items-center gap-2.5 transition">
-            <span class="w-6 h-6 rounded-lg border ${badgeCls} text-xs font-extrabold flex items-center justify-center shrink-0">${letters[optIdx]}</span>
-            <span>${escapeHtml(opt)}</span>
+            <span class="w-6 h-6 rounded-lg border ${bCls} text-xs font-extrabold flex items-center justify-center shrink-0">${letters[oIdx]}</span>
+            <span>${safeEsc(opt)}</span>
             ${icon}
           </button>
         `;
@@ -3610,23 +3599,21 @@ Supabase से कनेक्शन नहीं हो पाया। ला
       return `
         <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-2xs space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800">${escapeHtml(item.subject)}</span>
+            <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800">${safeEsc(item.subject)}</span>
             <span class="text-[11px] font-bold text-slate-400">प्रश्न ${idx + 1} / ${totalAvailable}</span>
           </div>
-          <h3 class="text-sm sm:text-base font-extrabold text-navy-900 leading-snug">Q${idx + 1}. ${escapeHtml(item.q)}</h3>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${optionsHtml}</div>
-          ${isAnswered ? `
+          <h3 class="text-sm sm:text-base font-extrabold text-navy-900 leading-snug">Q${idx + 1}. ${safeEsc(item.q)}</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${optsHtml}</div>
+          ${done ? `
             <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-950 leading-relaxed">
-              <strong><i class="fa-solid fa-lightbulb text-amber-600 mr-1"></i>व्याख्या:</strong> ${escapeHtml(item.exp)}
+              <strong><i class="fa-solid fa-lightbulb text-amber-600 mr-1"></i>व्याख्या:</strong> ${safeEsc(item.exp)}
             </div>
           ` : ""}
         </div>
       `;
     }).join("");
 
-    if (loadMoreWrap) {
-      loadMoreWrap.classList.toggle("hidden", items.length >= totalAvailable);
-    }
+    if (moreWrap) moreWrap.classList.toggle("hidden", items.length >= totalAvailable);
 
     container.querySelectorAll(".quiz-opt-btn").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -3634,7 +3621,7 @@ Supabase से कनेक्शन नहीं हो पाया। ला
         const opt = Number(btn.dataset.opt);
         if (!qKey || typeof answeredMap[qKey] === "number") return;
         answeredMap[qKey] = opt;
-        saveProgress();
+        saveQuizProgress();
         renderQuizCards();
       });
     });
@@ -3642,29 +3629,39 @@ Supabase से कनेक्शन नहीं हो पाया। ला
 
   window.openGkQuizTab = function () {
     ensureQuizTab();
-    currentTab = "gkquiz";
-    document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
-    document.getElementById("tab-gkquiz")?.classList.remove("hidden");
-    document.querySelectorAll(".nav-tab").forEach(btn => {
-      btn.classList.remove("bg-saffron-600", "text-white", "font-bold", "shadow");
-      btn.classList.add("bg-navy-800", "text-slate-200", "font-semibold");
-    });
-    const activeBtn = document.getElementById("nav-gkquiz");
-    if (activeBtn) {
-      activeBtn.classList.remove("bg-navy-800", "text-slate-200", "font-semibold");
-      activeBtn.classList.add("bg-saffron-600", "text-white", "font-bold", "shadow");
-    }
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (typeof currentTab !== "undefined") currentTab = "gkquiz";
+    activateCleanTab("gkquiz");
     renderQuizCards();
   };
 
+  // ===================================================================
+  // 5. BOOTSTRAP ON LOAD
+  // ===================================================================
   window.addEventListener("DOMContentLoaded", () => {
-    loadSavedProgress();
+    loadQuizProgress();
+    ensureUniversitySection();
     ensureQuizTab();
+    applyCleanVisitorView();
+
+    const origRenderAll = window.renderAllBoardsAndTables;
+    if (typeof origRenderAll === "function") {
+      window.renderAllBoardsAndTables = function () {
+        origRenderAll();
+        renderUniversityTab(document.getElementById("uniSearchInput")?.value || "");
+        applyCleanVisitorView();
+      };
+    }
+
+    renderUniversityTab();
     renderQuizCards();
     setTimeout(loadAutoQuizFromSupabase, 900);
+    setTimeout(applyCleanVisitorView, 600);
+    setTimeout(applyCleanVisitorView, 1600);
   });
+
+  window.addEventListener("hashchange", applyCleanVisitorView);
 })();
 </script>
+
 </body>
 </html>
