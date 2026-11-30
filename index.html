@@ -5,6 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CG Rojgar Update | छत्तीसगढ़ सरकारी, संविदा, केंद्रीय एवं प्राइवेट नौकरी पोर्टल</title>
   <meta name="description" content="छत्तीसगढ़ के सभी 33 जिलों की सरकारी (CGPSC, CG Vyapam), संविदा (Samvida), केंद्रीय (SSC, Railway) एवं प्राइवेट नौकरी पोर्टल।" />
+  <link rel="canonical" id="canonicalLink" href="https://cg-rojgar-update.github.io/cg-rojgar-update/" />
+  <meta name="robots" content="index, follow" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="CG Rojgar Update" />
+  <meta property="og:title" id="ogTitleMeta" content="CG Rojgar Update | छत्तीसगढ़ सरकारी, संविदा, केंद्रीय एवं प्राइवेट नौकरी पोर्टल" />
+  <meta property="og:description" id="ogDescMeta" content="छत्तीसगढ़ के सभी 33 जिलों की सरकारी (CGPSC, CG Vyapam), संविदा (Samvida), केंद्रीय (SSC, Railway) एवं प्राइवेट नौकरी पोर्टल।" />
+  <meta property="og:url" id="ogUrlMeta" content="https://cg-rojgar-update.github.io/cg-rojgar-update/" />
+  <script type="application/ld+json" id="jobStructuredData">{}</script>
+  
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3611,5 +3620,371 @@
     window.addEventListener("hashchange", applyCleanVisitorView);
   })();
   </script>
+    <!-- STEP 3 UPGRADE MODULE: IST EXPIRY, MULTI-FILTER, PAGINATION, RETRY, HR VALIDATION & SEO -->
+  <script>
+  (function () {
+    const SITE_BASE_URL = "https://cg-rojgar-update.github.io/cg-rojgar-update/";
+    const PAGE_SIZE = 15;
+    let currentMasterPage = 1;
+    let advFilters = {
+      district: "ALL",
+      category: "ALL",
+      sector: "ALL",
+      scope: "ALL",
+      board: "",
+      qual: "",
+      lastDate: ""
+    };
+
+    function getIstTodayIso() {
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).formatToParts(new Date());
+      return `${parts.find(p => p.type === "year").value}-${parts.find(p => p.type === "month").value}-${parts.find(p => p.type === "day").value}`;
+    }
+
+    function parseAnyDateToIso(raw) {
+      if (!raw || typeof raw !== "string") return null;
+      const s = raw.trim();
+      let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+      if (m) {
+        const dt = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+        if (dt.getUTCFullYear() === +m[1] && dt.getUTCMonth() === +m[2] - 1 && dt.getUTCDate() === +m[3]) {
+          return `${m[1]}-${String(m[2]).padStart(2, "0")}-${String(m[3]).padStart(2, "0")}`;
+        }
+        return null;
+      }
+      m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (m) {
+        const dt = new Date(Date.UTC(+m[3], +m[2] - 1, +m[1]));
+        if (dt.getUTCFullYear() === +m[3] && dt.getUTCMonth() === +m[2] - 1 && dt.getUTCDate() === +m[1]) {
+          return `${m[3]}-${String(m[2]).padStart(2, "0")}-${String(m[1]).padStart(2, "0")}`;
+        }
+      }
+      return null;
+    }
+
+    function isJobExpiredIst(job) {
+      if (!job) return false;
+      if (job.is_expired === true || job.isExpired === true) return true;
+      const iso = parseAnyDateToIso(String(job.rawLastDate || job.last_date || job.lastDate || ""));
+      if (!iso) return false;
+      return iso < getIstTodayIso();
+    }
+
+    function trackAnalytics(eventType, targetKey = "global") {
+      try {
+        if (window.cgRojgarSupabase && typeof window.cgRojgarSupabase.rpc === "function") {
+          window.cgRojgarSupabase.rpc("increment_analytics_stat", {
+            p_event_type: eventType,
+            p_target_key: String(targetKey || "global").slice(0, 120)
+          }).then(() => {}).catch(() => {});
+        }
+      } catch (_) {}
+    }
+
+    // 1. Add Retry Button to Connection Alert Banner
+    function enhanceConnectionBanner() {
+      const banner = document.getElementById("connectionAlertBanner");
+      if (!banner || document.getElementById("supabaseRetryBtn")) return;
+      const btn = document.createElement("button");
+      btn.id = "supabaseRetryBtn";
+      btn.type = "button";
+      btn.className = "ml-2 bg-amber-900 hover:bg-amber-950 text-white text-xs font-extrabold px-3 py-1 rounded-lg transition";
+      btn.innerHTML = '<i class="fa-solid fa-rotate-right mr-1"></i>Retry Connection';
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        btn.textContent = "Retrying...";
+        if (typeof refreshAllFromSupabase === "function") await refreshAllFromSupabase();
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-rotate-right mr-1"></i>Retry Connection';
+      });
+      banner.appendChild(btn);
+    }
+
+    // 2. Inject Advanced Filter Bar & Pagination Controls in Home Master Section
+    function injectAdvancedFilterAndPagination() {
+      const masterInput = document.getElementById("homeMasterSearchInput");
+      if (masterInput && !document.getElementById("advancedFilterPanel")) {
+        const host = masterInput.closest(".bg-white");
+        if (host) {
+          const districtOptions = (typeof CG_33_DISTRICTS !== "undefined" ? CG_33_DISTRICTS : [])
+            .map(d => `<option value="${d.name}">${d.name} (${d.hindi})</option>`).join("");
+
+          const panel = document.createElement("div");
+          panel.id = "advancedFilterPanel";
+          panel.className = "pt-2.5 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2";
+          panel.innerHTML = `
+            <select id="advFilterDistrict" class="px-2.5 py-2 text-xs font-bold border border-slate-300 rounded-xl bg-white">
+              <option value="ALL">All Districts (33)</option>
+              <option value="All Chhattisgarh">All Chhattisgarh</option>
+              <option value="All India">All India</option>
+              ${districtOptions}
+            </select>
+            <select id="advFilterCategory" class="px-2.5 py-2 text-xs font-bold border border-slate-300 rounded-xl bg-white">
+              <option value="ALL">All Categories</option>
+              <option value="cgpsc">CGPSC / Police / Court</option>
+              <option value="vyapam">CG Vyapam & Depts</option>
+              <option value="samvida">Samvida (संविदा)</option>
+              <option value="central">Central (SSC/RRB/Bank)</option>
+              <option value="private">Private Jobs</option>
+              <option value="admitresult">Admit / Result / Key</option>
+            </select>
+            <select id="advFilterSector" class="px-2.5 py-2 text-xs font-bold border border-slate-300 rounded-xl bg-white">
+              <option value="ALL">Govt + Private</option>
+              <option value="GOVT">Government Only</option>
+              <option value="PRIVATE">Private Only</option>
+            </select>
+            <select id="advFilterScope" class="px-2.5 py-2 text-xs font-bold border border-slate-300 rounded-xl bg-white">
+              <option value="ALL">State + Central</option>
+              <option value="STATE">CG State Level</option>
+              <option value="CENTRAL">Central Level</option>
+            </select>
+            <input id="advFilterBoard" type="text" placeholder="Board (CGPSC, SSC...)" class="px-2.5 py-2 text-xs border border-slate-300 rounded-xl bg-white" />
+            <input id="advFilterQual" type="text" placeholder="Qualification (12th, BA...)" class="px-2.5 py-2 text-xs border border-slate-300 rounded-xl bg-white" />
+            <div class="flex gap-1">
+              <input id="advFilterLastDate" type="date" title="Last Date On or After" class="flex-1 min-w-0 px-2 py-2 text-xs border border-slate-300 rounded-xl bg-white" />
+              <button type="button" id="advFilterResetBtn" title="Reset Filters" class="px-2.5 py-2 text-xs font-extrabold bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl">↺</button>
+            </div>
+          `;
+          host.appendChild(panel);
+
+          const bind = (id, key, evt = "change") => {
+            document.getElementById(id)?.addEventListener(evt, e => {
+              advFilters[key] = e.target.value;
+              currentMasterPage = 1;
+              if (typeof renderMasterJobList === "function") renderMasterJobList();
+            });
+          };
+          bind("advFilterDistrict", "district");
+          bind("advFilterCategory", "category");
+          bind("advFilterSector", "sector");
+          bind("advFilterScope", "scope");
+          bind("advFilterBoard", "board", "input");
+          bind("advFilterQual", "qual", "input");
+          bind("advFilterLastDate", "lastDate");
+
+          document.getElementById("advFilterResetBtn")?.addEventListener("click", () => {
+            advFilters = { district: "ALL", category: "ALL", sector: "ALL", scope: "ALL", board: "", qual: "", lastDate: "" };
+            document.getElementById("advFilterDistrict").value = "ALL";
+            document.getElementById("advFilterCategory").value = "ALL";
+            document.getElementById("advFilterSector").value = "ALL";
+            document.getElementById("advFilterScope").value = "ALL";
+            document.getElementById("advFilterBoard").value = "";
+            document.getElementById("advFilterQual").value = "";
+            document.getElementById("advFilterLastDate").value = "";
+            if (typeof clearAllSearches === "function") clearAllSearches();
+            if (typeof setHomeQuickFilter === "function") setHomeQuickFilter("ALL");
+          });
+        }
+      }
+
+      const mobileList = document.getElementById("masterJobsMobileList");
+      if (mobileList && !document.getElementById("masterPaginationBar")) {
+        const pager = document.createElement("div");
+        pager.id = "masterPaginationBar";
+        pager.className = "px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs";
+        mobileList.parentElement.appendChild(pager);
+      }
+    }
+
+    // 3. Wrap mapSupabaseJob to preserve full fields & IST expiry
+    const origMapJob = window.mapSupabaseJob;
+    if (typeof origMapJob === "function") {
+      window.mapSupabaseJob = function (row) {
+        const mapped = origMapJob(row);
+        mapped.notificationNo = row.notification_no || "Not Available";
+        mapped.recruitmentId = row.recruitment_id || "Not Available";
+        mapped.applicationFee = row.application_fee || "Not Available";
+        mapped.examDate = row.exam_date || "Not Available";
+        mapped.applicationStart = row.application_start || "Not Available";
+        mapped.notificationPdfUrl = row.notification_pdf_url || "";
+        mapped.requiredDocuments = row.required_documents || "Not Available";
+        mapped.officialUrl = row.official_url || "";
+        mapped.isExpired = isJobExpiredIst(row);
+        mapped.status = row.status || "published";
+        return mapped;
+      };
+    }
+
+    // 4. Filter out expired/rejected jobs from public jobsList & enforce IST check
+    const origRenderAll = window.renderAllBoardsAndTables;
+    if (typeof origRenderAll === "function") {
+      window.renderAllBoardsAndTables = function () {
+        if (Array.isArray(window.jobsList)) {
+          window.jobsList = window.jobsList.filter(j => j.status === "published" && !isJobExpiredIst(j));
+          const pill = document.getElementById("headerJobCountPill");
+          const badge = document.getElementById("systemStatusBadge");
+          if (pill && window.isSupabaseConnected) pill.textContent = `${window.jobsList.length} Active Posts`;
+          if (badge && window.isSupabaseConnected) badge.textContent = `Supabase Live • ${window.jobsList.length} Active Jobs`;
+        }
+        origRenderAll();
+      };
+    }
+
+    // 5. Upgrade renderMasterJobList with all 9 filters + Pagination
+    window.renderMasterJobList = function () {
+      const q = (typeof homeSearchTerm !== "undefined" ? homeSearchTerm : "").toLowerCase();
+      const qFilter = typeof homeQuickFilter !== "undefined" ? homeQuickFilter : "ALL";
+
+      const filtered = (Array.isArray(window.jobsList) ? window.jobsList : []).filter(job => {
+        if (isJobExpiredIst(job)) return false;
+
+        const hay = `${job.title} ${job.department} ${job.district} ${job.qualification} ${job.privateCategory || ""} ${job.notificationNo || ""}`.toLowerCase();
+        if (q && !hay.includes(q)) return false;
+
+        if (qFilter === "10TH12TH" && !(job.qualTag === "10TH12TH" || /10th|12th/i.test(job.qualification))) return false;
+        if (qFilter === "GRADUATE" && !(job.qualTag === "GRADUATE" || /graduat|bachelor|pg|b\.sc|b\.com|b\.e|ll\.b/i.test(job.qualification))) return false;
+        if (qFilter === "SAMVIDA" && job.board !== "samvida") return false;
+        if (qFilter === "PRIVATE" && job.board !== "private") return false;
+
+        if (advFilters.district !== "ALL" && job.district !== advFilters.district) return false;
+        if (advFilters.category !== "ALL" && job.board !== advFilters.category) return false;
+        if (advFilters.sector === "PRIVATE" && job.board !== "private") return false;
+        if (advFilters.sector === "GOVT" && job.board === "private") return false;
+        if (advFilters.scope === "CENTRAL" && job.board !== "central" && job.district !== "All India") return false;
+        if (advFilters.scope === "STATE" && (job.board === "central" || job.district === "All India")) return false;
+        if (advFilters.board && !`${job.board} ${job.department} ${job.title}`.toLowerCase().includes(advFilters.board.toLowerCase())) return false;
+        if (advFilters.qual && !String(job.qualification || "").toLowerCase().includes(advFilters.qual.toLowerCase())) return false;
+        if (advFilters.lastDate) {
+          const jobIso = parseAnyDateToIso(String(job.rawLastDate || job.lastDate || ""));
+          if (!jobIso || jobIso < advFilters.lastDate) return false;
+        }
+        return true;
+      });
+
+      const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+      if (currentMasterPage > totalPages) currentMasterPage = totalPages;
+      const start = (currentMasterPage - 1) * PAGE_SIZE;
+      const pageItems = filtered.slice(start, start + PAGE_SIZE);
+
+      const countBadge = document.getElementById("masterListCountBadge");
+      if (countBadge) countBadge.textContent = `Showing ${pageItems.length} of ${filtered.length} Active Jobs`;
+
+      const tbody = document.getElementById("masterJobsTableBody");
+      const mobileList = document.getElementById("masterJobsMobileList");
+      const pager = document.getElementById("masterPaginationBar");
+
+      if (!pageItems.length) {
+        const emptyHtml = `<div class="p-8 text-center text-xs text-slate-500">कोई भर्ती नहीं मिली। फ़िल्टर रीसेट करने के लिए ↺ या "All Jobs" पर क्लिक करें।</div>`;
+        if (tbody) tbody.innerHTML = `<tr><td colspan="6">${emptyHtml}</td></tr>`;
+        if (mobileList) mobileList.innerHTML = emptyHtml;
+        if (pager) pager.innerHTML = "";
+        return;
+      }
+
+      if (tbody) {
+        tbody.innerHTML = pageItems.map(job => {
+          const badge = getBoardBadge(job.board);
+          return `
+            <tr class="hover:bg-slate-50 transition">
+              <td class="px-4 py-3">
+                <p onclick="openJobModal('${escapeHtml(job.id)}')" class="font-extrabold text-navy-900 hover:text-saffron-600 cursor-pointer">
+                  ${escapeHtml(job.title)}
+                  ${job.privateCategory ? `<span class="ml-1 bg-orange-100 text-saffron-800 text-[10px] px-1.5 py-0.5 rounded">${escapeHtml(job.privateCategory)}</span>` : ""}
+                </p>
+                <p class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(job.department)}</p>
+              </td>
+              <td class="px-4 py-3 font-bold text-slate-700 whitespace-nowrap">${escapeHtml(job.district)}</td>
+              <td class="px-4 py-3 whitespace-nowrap"><span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${badge.cls}">${badge.label}</span></td>
+              <td class="px-4 py-3 text-slate-600">${escapeHtml(job.qualification)}</td>
+              <td class="px-4 py-3 font-bold text-emerald-700 whitespace-nowrap">${escapeHtml(job.lastDate)}</td>
+              <td class="px-4 py-3 text-right whitespace-nowrap">
+                <button onclick="openJobModal('${escapeHtml(job.id)}')" class="bg-navy-900 hover:bg-saffron-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">View Details / Apply</button>
+              </td>
+            </tr>
+          `;
+        }).join("");
+      }
+
+      if (mobileList) {
+        mobileList.innerHTML = pageItems.map(job => {
+          const badge = getBoardBadge(job.board);
+          return `
+            <div class="p-4 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${badge.cls}">${badge.label}</span>
+                <span class="text-[11px] font-bold text-slate-600"><i class="fa-solid fa-location-dot text-saffron-600 mr-1"></i>${escapeHtml(job.district)}</span>
+              </div>
+              <h4 onclick="openJobModal('${escapeHtml(job.id)}')" class="text-sm font-extrabold text-navy-900">${escapeHtml(job.title)}</h4>
+              <p class="text-xs text-slate-500">${escapeHtml(job.department)}</p>
+              <div class="flex items-center justify-between pt-1">
+                <span class="text-xs font-bold text-emerald-700">${escapeHtml(job.lastDate)}</span>
+                <button onclick="openJobModal('${escapeHtml(job.id)}')" class="bg-navy-900 text-white text-xs font-bold px-3 py-1.5 rounded-lg">View Details / Apply</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      if (pager) {
+        pager.innerHTML = `
+          <span class="font-bold text-slate-600">Page ${currentMasterPage} of ${totalPages} (${filtered.length} Total)</span>
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="pgPrevBtn" ${currentMasterPage <= 1 ? "disabled" : ""} class="px-3 py-1.5 rounded-lg font-bold border border-slate-300 bg-white disabled:opacity-40">← Previous</button>
+            <button type="button" id="pgNextBtn" ${currentMasterPage >= totalPages ? "disabled" : ""} class="px-3 py-1.5 rounded-lg font-bold border border-slate-300 bg-white disabled:opacity-40">Next →</button>
+          </div>
+        `;
+        document.getElementById("pgPrevBtn")?.addEventListener("click", () => {
+          if (currentMasterPage > 1) { currentMasterPage--; window.renderMasterJobList(); }
+        });
+        document.getElementById("pgNextBtn")?.addEventListener("click", () => {
+          if (currentMasterPage < totalPages) { currentMasterPage++; window.renderMasterJobList(); }
+        });
+      }
+    };
+
+    // 6. SEO, Meta, Structured Data (JobPosting) & Analytics on Job Modal Open/Close
+    function updateSeoForJob(job) {
+      const canonical = document.getElementById("canonicalLink");
+      const ogTitle = document.getElementById("ogTitleMeta");
+      const ogDesc = document.getElementById("ogDescMeta");
+      const ogUrl = document.getElementById("ogUrlMeta");
+      const sdScript = document.getElementById("jobStructuredData");
+      const robotsMeta = document.querySelector('meta[name="robots"]');
+
+      if (!job) {
+        document.title = "CG Rojgar Update | छत्तीसगढ़ सरकारी, संविदा, केंद्रीय एवं प्राइवेट नौकरी पोर्टल";
+        if (canonical) canonical.href = SITE_BASE_URL;
+        if (ogTitle) ogTitle.content = document.title;
+        if (ogUrl) ogUrl.content = SITE_BASE_URL;
+        if (robotsMeta) robotsMeta.content = "index, follow";
+        if (sdScript) sdScript.textContent = "{}";
+        return;
+      }
+
+      const expired = isJobExpiredIst(job);
+      const jobUrl = `${SITE_BASE_URL}#job=${encodeURIComponent(String(job.id))}`;
+      document.title = `${job.title} | CG Rojgar Update`;
+      if (canonical) canonical.href = jobUrl;
+      if (ogTitle) ogTitle.content = `${job.title} - ${job.department}`;
+      if (ogDesc) ogDesc.content = String(job.summary || "").slice(0, 160);
+      if (ogUrl) ogUrl.content = jobUrl;
+      if (robotsMeta) robotsMeta.content = expired ? "noindex, nofollow" : "index, follow";
+
+      const validThrough = parseAnyDateToIso(String(job.rawLastDate || job.lastDate || ""));
+      if (!expired && validThrough && job.board !== "admitresult" && sdScript) {
+        const schema = {
+          "@context": "https://schema.org/",
+          "@type": "JobPosting",
+          "title": job.title,
+          "description": job.summary || job.details || job.title,
+          "datePosted": job.applicationStart && /^\d{4}-\d{2}-\d{2}$/.test(job.applicationStart) ? job.applicationStart : getIstTodayIso(),
+          "validThrough": `${validThrough}T23:59:59+05:30`,
+          "employmentType": job.board === "samvida" ? "CONTRACTOR" : "FULL_TIME",
+          "hiringOrganization": {
+            "@type": "Organization",
+            "name": job.department || "Government / Employer"
+          },
+          "jobLocation": {
+            "@type": "Place",
+            "address": {
+              "@type": "PostalAddress",
+              "addressLocality": job.district || "Raipur",
+              "addressRegion": "Chhattisgarh",
+              "addressCountry":
 </body>
 </html>
