@@ -1,0 +1,79 @@
+<script>
+window.openJobModal = function (jobId) {
+  try {
+    const targetId = String(jobId);
+    const publicJobs =
+      (typeof jobsList !== "undefined" && Array.isArray(jobsList))
+        ? jobsList
+        : (Array.isArray(window.jobsList) ? window.jobsList : []);
+    const adminJobs =
+      (typeof adminAllJobsList !== "undefined" && Array.isArray(adminAllJobsList))
+        ? adminAllJobsList
+        : (Array.isArray(window.adminAllJobsList) ? window.adminAllJobsList : []);
+
+    window.jobsList = publicJobs;
+    window.adminAllJobsList = adminJobs;
+
+    const job =
+      publicJobs.find(j => String(j.id) === targetId) ||
+      adminJobs.find(j => String(j.id) === targetId);
+
+    if (!job) {
+      if (typeof showToast === "function") {
+        showToast("Is bharti ka vivaran uplabdh nahi hai.", "error");
+      }
+      return;
+    }
+
+    if (typeof activeModalJob !== "undefined") activeModalJob = job;
+    window.activeModalJob = job;
+
+    const setText = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = val || "Not Available";
+    };
+
+    const badgeInfo =
+      typeof getBoardBadge === "function"
+        ? getBoardBadge(job.board)
+        : { label: job.board || "Job" };
+
+    setText("modalBoardTag", badgeInfo.label);
+    setText("modalDistrictTag", job.district || "All Chhattisgarh");
+    setText("modalTitle", job.title || "Bharti Vivaran");
+    setText("modalDept", job.department || "Vibhag");
+    setText("modalDescription", job.summary || "");
+
+    const longArt = document.getElementById("modalLongArticle");
+    if (longArt && typeof buildVacancyArticle === "function") {
+      longArt.innerHTML = buildVacancyArticle(job);
+    }
+
+    setText("modalPosts", job.posts);
+    setText("modalLastDate", job.lastDate);
+    setText("modalSelection", job.selection || "As per Official Notice");
+    setText("modalQual", job.qualification);
+    setText("modalAge", job.ageLimit);
+    setText("modalSalary", job.salary);
+
+    const linkEl = document.getElementById("modalOfficialUrl");
+    const candidateUrl = String(job.officialUrl || "");
+    const safeHref = /^https?:\/\//i.test(candidateUrl)
+      ? candidateUrl
+      : "https://psc.cg.gov.in/";
+    if (linkEl) linkEl.href = safeHref;
+
+    if (typeof window.applyPostTypeCaptionsToModal === "function") {
+      window.applyPostTypeCaptionsToModal(job);
+    }
+
+    const modalEl = document.getElementById("jobDetailModal");
+    if (modalEl) modalEl.classList.remove("hidden");
+  } catch (err) {
+    console.error("openJobModal error:", err);
+    if (typeof showToast === "function") showToast("Post kholne mein samasya aayi.", "error");
+  }
+};
+</script>
+</body>
+</html>
