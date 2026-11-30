@@ -75,16 +75,17 @@ const CG_DISTRICTS = [
 
 const CG_KEYWORDS = /chhattisgarh|cgpsc|vyapam|raipur|bilaspur|durg|bhilai|korba|raigarh|bastar|jagdalpur|rajnandgaon|surguja|ambikapur|janjgir|mahasamund|dhamtari|kanker|kabirdham|kawardha|balod|bemetara|gariaband|mungeli|surajpur|balrampur|jashpur|koriya|kondagaon|dantewada|sukma|bijapur|narayanpur|sakti|sarangarh|khairagarh|manendragarh/i;
 
-function getIstDateIso() {
+function getIstDateIso(offsetDays = 0) {
+  const target = new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000);
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
     year: "numeric",
     month: "2-digit",
     day: "2-digit"
-  }).formatToParts(new Date());
-  const y = parts.find(p => p.type === "year")?.value;
-  const m = parts.find(p => p.type === "month")?.value;
-  const d = parts.find(p => p.type === "day")?.value;
+  }).formatToParts(target);
+  const y = parts.find(p => p.type === "year") ? parts.find(p => p.type === "year").value : "1970";
+  const m = parts.find(p => p.type === "month") ? parts.find(p => p.type === "month").value : "01";
+  const d = parts.find(p => p.type === "day") ? parts.find(p => p.type === "day").value : "01";
   return `${y}-${m}-${d}`;
 }
 
@@ -120,7 +121,8 @@ function extractTag(xml, tag) {
   const match = xml.match(
     new RegExp(`<${tag}[^>]*><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/${tag}>|<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, "i")
   );
-  return (match ? (match[1] || match[2] || "") : "")
+  const val = match ? (match[1] || match[2] || "") : "";
+  return val
     .replace(/<[^>]+>/g, " ")
     .replace(/&amp;/g, "&")
     .replace(/&quot;/g, '"')
@@ -169,15 +171,12 @@ function normalizeTitleKey(title, dept = "") {
 }
 
 function makeSlug(title) {
-  return (
-    title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 55) +
-    "-" +
-    Math.random().toString(36).slice(2, 7)
-  );
+  const base = String(title || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 55) || "cg-rojgar";
+  return `${base}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
 const sbHeaders = {
@@ -200,7 +199,8 @@ async function writeScannerLog(payload) {
 }
 
 async function fetchAndSync() {
-  const todayIst = getIstDateIso();
+  const todayIst = getIstDateIso(0);
+  const defaultLastDate = getIstDateIso(20);
   const nowIso = new Date().toISOString();
   let updatedJobsCount = 0;
   let duplicatesSkipped = 0;
@@ -250,8 +250,8 @@ async function fetchAndSync() {
   const byNormKey = new Map();
 
   for (const r of existingRows) {
-    if (r.source_url) byUrl.set(r.source_url.trim(), r);
-    if (r.official_url) byUrl.set(r.official_url.trim(), r);
+    if (r.source_url) byUrl.set(String(r.source_url).trim().toLowerCase(), r);
+    if (r.official_url) byUrl.set(String(r.official_url).trim().toLowerCase(), r);
     if (r.notification_no) byNotif.set(String(r.notification_no).trim().toLowerCase(), r);
     if (r.recruitment_id) byNotif.set(String(r.recruitment_id).trim().toLowerCase(), r);
     if (r.title) {
@@ -261,7 +261,6 @@ async function fetchAndSync() {
   }
 
   const newJobs = [];
-  const defaultLastDate = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
 
   for (const feed of FEEDS) {
     try {
@@ -281,9 +280,10 @@ async function fetchAndSync() {
 
         const notifNo = extractNotificationNo(title);
         const normKey = normalizeTitleKey(title, feed.department);
+        const linkKey = link.trim().toLowerCase();
 
         const matchedExisting =
-          byUrl.get(link.trim()) ||
+          byUrl.get(linkKey) ||
           (notifNo ? byNotif.get(notifNo.toLowerCase()) : null) ||
           byNormKey.get(normKey);
 
@@ -307,7 +307,7 @@ async function fetchAndSync() {
           continue;
         }
 
-        byUrl.set(link.trim(), { title });
+        byUrl.set(linkKey, { title });
         if (notifNo) byNotif.set(notifNo.toLowerCase(), { title });
         byNormKey.set(normKey, { title });
 
@@ -393,3 +393,4 @@ async function fetchAndSync() {
 }
 
 fetchAndSync();
+          
