@@ -2375,7 +2375,8 @@
     document.addEventListener("keydown", e => { if (e.key === "Escape") { closeJobModal(); closeSocialModal(); } });
   </script>
 </body>
-  <!-- COMBINED CLEAN FIX: 1) MOBILE DATE FILTER 2) VISITOR STATUS 3) HINGLISH MODAL CAPTION -->
+
+<!-- COMBINED CLEAN FIX: 1) MOBILE DATE FILTER 2) VISITOR STATUS 3) HINGLISH MODAL CAPTION -->
 <script>
 (function () {
   if (window.__cgCombinedFixesV1) return;
@@ -2537,5 +2538,50 @@
     const pool = [...(window.jobsList || []), ...(window.adminAllJobsList || [])];
     return pool.find(j => j && String(j.title || "").trim() === titleStr && (!deptStr || String(j.department || "").trim() === deptStr))
       || pool.find(j => j && String(j.title || "").trim() === titleStr)
-      
+      || window.activeModalJob
+      || null;
+  }
+
+  function refreshModalCaptionIfOpen() {
+    const modal = document.getElementById("jobDetailModal");
+    const longArt = document.getElementById("modalLongArticle");
+    if (!modal || !longArt || modal.classList.contains("hidden")) return;
+    const job = resolveCurrentModalJob();
+    if (!job) return;
+    const targetHtml = buildHinglishArticle(job);
+    if (longArt.dataset.cgLastJobKey !== `${job.id}::${job.title}` || !longArt.innerHTML.includes("Hinglish Detailed Caption")) {
+      longArt.dataset.cgLastJobKey = `${job.id}::${job.title}`;
+      longArt.innerHTML = targetHtml;
+    }
+  }
+
+  function runAllCleanFixes() {
+    applyMobileDateFix();
+    applyVisitorStatusLabel();
+    refreshModalCaptionIfOpen();
+  }
+
+  window.addEventListener("DOMContentLoaded", () => {
+    runAllCleanFixes();
+
+    const modal = document.getElementById("jobDetailModal");
+    const topBar = document.getElementById("systemStatusBadge")?.parentElement;
+    const filterPanel = document.getElementById("advancedFilterPanel");
+
+    if (typeof MutationObserver !== "undefined") {
+      const obs = new MutationObserver(() => {
+        runAllCleanFixes();
+      });
+      if (modal) obs.observe(modal, { attributes: true, childList: true, subtree: true });
+      if (topBar) obs.observe(topBar, { childList: true, characterData: true, subtree: true });
+      if (filterPanel) obs.observe(filterPanel, { childList: true, subtree: true });
+    }
+  });
+
+  window.addEventListener("hashchange", applyVisitorStatusLabel);
+  setTimeout(runAllCleanFixes, 500);
+  setTimeout(runAllCleanFixes, 1800);
+})();
+</script>
+
 </html>
