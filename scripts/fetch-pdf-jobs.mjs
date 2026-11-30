@@ -1,21 +1,18 @@
-import { createRequire } from "module";
-const require = createRequire(import.meta.url);
-const pdfParse = require("pdf-parse");
-
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 
 if (!SUPABASE_URL || !SERVICE_KEY) {
   console.error("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY");
   process.exit(1);
 }
 
-// Official public pages that publish recruitment / notification PDFs
-const PDF_SOURCE_PAGES = [
+const OFFICIAL_PDF_PAGES = [
   { name: "CGPSC Notifications", url: "https://psc.cg.gov.in/", board: "cg_govt", district: "All Chhattisgarh" },
   { name: "CG Vyapam Notifications", url: "https://vyapam.cgstate.gov.in/", board: "cg_govt", district: "All Chhattisgarh" },
-  { name: "CG High Court Recruitment", url: "https://highcourt.cg.gov.in/", board: "cg_govt", district: "Bilaspur" }
+  { name: "CG High Court Recruitment", url: "https://highcourt.cg.gov.in/", board: "cg_govt", district: "Bilaspur" },
+  { name: "CG Health / NHM", url: "https://govthealth.cg.gov.in/", board: "samvida", district: "All Chhattisgarh" },
+  { name: "CG Tribal Welfare", url: "https://tribal.cg.gov.in/en/recruitment", board: "cg_govt", district: "All Chhattisgarh" },
+  { name: "CG Forest Dept", url: "https://forest.cg.gov.in/", board: "cg_govt", district: "All Chhattisgarh" }
 ];
 
 const sbHeaders = {
@@ -37,7 +34,7 @@ function getIstDateIso() {
 
 function makeSlug(title) {
   return (
-    String(title || "cg-pdf-job")
+    String(title || "cg-pdf-notification")
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "")
@@ -47,200 +44,205 @@ function makeSlug(title) {
   );
 }
 
-function extractPdfLinks(html, baseUrl) {
-  const links = [];
+function extractPdfLinksFromHtml(html, baseUrl) {
+  const results = [];
   const seen = new Set();
   const regex = /<a\b[^>]*href=["']([^"']*\.pdf(?:\?[^"']*)?)["'][^>]*>([\s\S]*?)<\/a>/gi;
   let match;
   while ((match = regex.exec(html)) !== null) {
     try {
       const absUrl = new URL(match[1], baseUrl).href;
-      const anchorText = match[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-      if (!seen.has(absUrl)) {
-        seen.add(absUrl);
-        links.push({
-          pdfUrl: absUrl,
-          linkTitle: anchorText || decodeURIComponent(absUrl.split("/").pop().replace(/\.pdf$/i, ""))
-        });
-      }
+      if (!/^https?:\/\//i.test(absUrl)) continue;
+      if (seen.has(absUrl)) continue;
+      seen.add(absUrl);
+
+      const rawLabel = match[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      const fileName = decodeURIComponent(absUrl.split("/").pop().split("?")[0].replace(/\.pdf$/i, "")).replace(/[_-]+/g, " ").trim();
+      const title = (rawLabel && rawLabel.length >= 4 ? rawLabel : fileName) || "Official Notification PDF";
+      results.push({ pdfUrl: absUrl, title: title.slice(0, 180) });
     } catch (_) {}
   }
-  return links.slice(0, 8);
+  return results.slice(0, 12);
 }
 
-async function parsePdfDetailsWithGemini(pdfText, fallbackTitle) {
-  const trimmed = String(pdfText || "").slice(0, 8000);
-  if (!GEMINI_API_KEY || !trimmed) {
-    return {
-      title: fallbackTitle,
-      posts: "Not Available",
-      qualification: "Not Available",
-      salary: "Not Available",
-      age_limit: "Not Available",
-      application_fee: "Not Available",
-      selection_process: "Not Available",
-      last_date: "Not Available"
-    };
-  }
-
-  try {
-    const prompt = `Extract recruitment details from this official PDF text. Return ONLY a JSON object with keys:
-title, posts, qualification, salary, age_limit, application_fee, selection_process, last_date (use YYYY-MM-DD if clear date found, else "Not Available").
-If any value is not clearly in the text, return "Not Available".
-PDF TEXT:
-${trimmed}`;
-
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: "application/json" }
-        })
-      }
-    );
-    if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
-    const json = await res.json();
-    const raw = json?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-    const parsed = JSON.parse(raw);
-    return {
-      title: String(parsed.title || fallbackTitle).trim().slice(0, 180),
-      posts: String(parsed.posts || "Not Available").trim(),
-      qualification: String(parsed.qualification || "Not Available").trim(),
-      salary: String(parsed.salary || "Not Available").trim(),
-      age_limit: String(parsed.age_limit || "Not Available").trim(),
-      application_fee: String(parsed.application_fee || "Not Available").trim(),
-      selection_process: String(parsed.selection_process || "Not Available").trim(),
-      last_date: String(parsed.last_date || "Not Available").trim()
-    };
-  } catch (_) {
-    return {
-      title: fallbackTitle,
-      posts: "Not Available",
-      qualification: "Not Available",
-      salary: "Not Available",
-      age_limit: "Not Available",
-      application_fee: "Not Available",
-      selection_process: "Not Available",
-      last_date: "Not Available"
-    };
-  }
+function normalizeKey(str) {
+  return String(str || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0900-\u097f]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
 }
 
-async function runPdfScanner() {
+async function runAutomaticPdfLinkFinder() {
   const todayIst = getIstDateIso();
   const nowIso = new Date().toISOString();
   const errors = [];
-  const pendingToInsert = [];
+  const insertedPending = [];
+  let updatedPdfLinksCount = 0;
+  let duplicatesCount = 0;
 
-  const existingRes = await fetch(`${SUPABASE_URL}/rest/v1/jobs?select=notification_pdf_url,official_url,title`, {
-    headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` }
-  });
-  const existing = existingRes.ok ? await existingRes.json() : [];
-  const seenPdf = new Set();
-  const seenTitle = new Set();
-  for (const r of existing) {
-    if (r.notification_pdf_url) seenPdf.add(r.notification_pdf_url.trim());
-    if (r.official_url) seenPdf.add(r.official_url.trim());
-    if (r.title) seenTitle.add(r.title.toLowerCase().trim());
+  // 1. Fetch existing jobs so we can attach missing PDF links or skip duplicates
+  const existingRes = await fetch(
+    `${SUPABASE_URL}/rest/v1/jobs?select=id,slug,title,notification_pdf_url,official_url`,
+    { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } }
+  );
+  const existingRows = existingRes.ok ? await existingRes.json() : [];
+
+  const byPdfUrl = new Map();
+  const byTitleKey = new Map();
+
+  for (const r of existingRows) {
+    if (!r || r.slug === "site-master-config" || r.slug === "config-channel-links" || r.slug === "quiz-auto-bank") continue;
+    if (r.notification_pdf_url) byPdfUrl.set(String(r.notification_pdf_url).trim(), r);
+    if (r.title) {
+      const k = normalizeKey(r.title);
+      if (k && !byTitleKey.has(k)) byTitleKey.set(k, r);
+    }
   }
 
-  for (const src of PDF_SOURCE_PAGES) {
+  // 2. Scan official pages for direct .pdf links
+  for (const page of OFFICIAL_PDF_PAGES) {
     try {
-      const pageRes = await fetch(src.url, {
+      const res = await fetch(page.url, {
         headers: { "User-Agent": "Mozilla/5.0" },
         signal: AbortSignal.timeout(15000)
       });
-      if (!pageRes.ok) throw new Error(`Page HTTP ${pageRes.status}`);
-      const html = await pageRes.text();
-      const pdfItems = extractPdfLinks(html, src.url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const html = await res.text();
+      const pdfItems = extractPdfLinksFromHtml(html, page.url);
 
       for (const item of pdfItems) {
-        if (seenPdf.has(item.pdfUrl)) continue;
-        seenPdf.add(item.pdfUrl);
-
-        let pdfText = "";
-        try {
-          const pdfRes = await fetch(item.pdfUrl, {
-            headers: { "User-Agent": "Mozilla/5.0" },
-            signal: AbortSignal.timeout(20000)
-          });
-          if (pdfRes.ok) {
-            const arrBuf = await pdfRes.arrayBuffer();
-            const parsedPdf = await pdfParse(Buffer.from(arrBuf));
-            pdfText = parsedPdf?.text || "";
-          }
-        } catch (pdfErr) {
-          errors.push(`${src.name} PDF read (${item.pdfUrl}): ${pdfErr.message}`);
+        if (byPdfUrl.has(item.pdfUrl)) {
+          duplicatesCount++;
+          continue;
         }
 
-        const info = await parsePdfDetailsWithGemini(pdfText, item.linkTitle);
-        if (!info.title || seenTitle.has(info.title.toLowerCase())) continue;
-        seenTitle.add(info.title.toLowerCase());
+        const key = normalizeKey(item.title);
+        const existingMatch = key ? byTitleKey.get(key) : null;
 
-        pendingToInsert.push({
-          title: info.title,
-          slug: makeSlug(info.title),
-          board: src.board,
-          district: src.district,
-          department: src.name,
-          posts: info.posts,
-          qualification: info.qualification,
-          salary: info.salary,
-          age_limit: info.age_limit,
-          application_fee: info.application_fee,
-          selection_process: info.selection_process,
-          last_date: /^\d{4}-\d{2}-\d{2}$/.test(info.last_date) ? info.last_date : null,
+        if (existingMatch) {
+          if (!existingMatch.notification_pdf_url) {
+            const patchRes = await fetch(`${SUPABASE_URL}/rest/v1/jobs?id=eq.${encodeURIComponent(existingMatch.id)}`, {
+              method: "PATCH",
+              headers: sbHeaders,
+              body: JSON.stringify({
+                notification_pdf_url: item.pdfUrl,
+                updated_at: nowIso
+              })
+            });
+            if (patchRes.ok) {
+              existingMatch.notification_pdf_url = item.pdfUrl;
+              byPdfUrl.set(item.pdfUrl, existingMatch);
+              updatedPdfLinksCount++;
+              continue;
+            }
+          }
+          duplicatesCount++;
+          continue;
+        }
+
+        const newRow = {
+          title: item.title,
+          slug: makeSlug(item.title),
+          board: page.board,
+          district: page.district,
+          department: page.name,
+          posts: "Not Available",
+          qualification: "Not Available",
+          salary: "Not Available",
+          age_limit: "Not Available",
+          application_fee: "Not Available",
+          exam_date: "Not Available",
+          required_documents: "Not Available",
+          selection_process: "Not Available",
+          last_date: null,
           notification_pdf_url: item.pdfUrl,
-          official_url: src.url,
-          source_name: src.name,
+          official_url: page.url,
+          source_name: page.name,
           source_url: item.pdfUrl,
           status: "pending",
           is_expired: false,
           application_start: todayIst,
-          summary: `${info.title} — आधिकारिक PDF नोटिफिकेशन (${src.name}) से प्राप्त विवरण।`,
-          details: pdfText ? pdfText.slice(0, 2500) : "PDF text extract उपलब्ध नहीं हो सका; कृपया आधिकारिक PDF देखें।",
+          summary: `${item.title} — आधिकारिक PDF सूचना (${page.name}) से स्वचालित रूप से प्राप्त लिंक।`,
+          details: `आधिकारिक पोर्टल (${page.name}) से प्राप्त PDF अधिसूचना लिंक: ${item.pdfUrl}\nप्रकाशित करने से पहले PDF खोलकर अंतिम तिथि, पद और योग्यता की पुष्टि करें।`,
           discovered_at: nowIso,
           updated_at: nowIso
-        });
+        };
+
+        insertedPending.push(newRow);
+        byPdfUrl.set(item.pdfUrl, newRow);
+        if (key) byTitleKey.set(key, newRow);
       }
     } catch (err) {
-      errors.push(`${src.name}: ${err.message}`);
-      console.error(`Error scanning ${src.name}:`, err.message);
+      errors.push(`${page.name}: ${err.message}`);
+      console.error(`Failed scanning ${page.name}:`, err.message);
     }
   }
 
-  if (pendingToInsert.length > 0) {
+  // 3. Also check existing published jobs that have an official_url but no notification_pdf_url
+  const candidatesWithoutPdf = existingRows
+    .filter(r =>
+      r &&
+      r.slug !== "site-master-config" &&
+      r.slug !== "config-channel-links" &&
+      r.slug !== "quiz-auto-bank" &&
+      !r.notification_pdf_url &&
+      /^https?:\/\//i.test(String(r.official_url || "")) &&
+      !/news\.google\.com/i.test(String(r.official_url || ""))
+    )
+    .slice(0, 12);
+
+  for (const job of candidatesWithoutPdf) {
+    try {
+      const res = await fetch(job.official_url, {
+        headers: { "User-Agent": "Mozilla/5.0" },
+        signal: AbortSignal.timeout(12000)
+      });
+      if (!res.ok) continue;
+      const html = await res.text();
+      const foundPdfs = extractPdfLinksFromHtml(html, job.official_url);
+      if (foundPdfs.length > 0 && foundPdfs[0].pdfUrl) {
+        const patchRes = await fetch(`${SUPABASE_URL}/rest/v1/jobs?id=eq.${encodeURIComponent(job.id)}`, {
+          method: "PATCH",
+          headers: sbHeaders,
+          body: JSON.stringify({
+            notification_pdf_url: foundPdfs[0].pdfUrl,
+            updated_at: nowIso
+          })
+        });
+        if (patchRes.ok) updatedPdfLinksCount++;
+      }
+    } catch (_) {}
+  }
+
+  if (insertedPending.length > 0) {
     const insRes = await fetch(`${SUPABASE_URL}/rest/v1/jobs`, {
       method: "POST",
       headers: sbHeaders,
-      body: JSON.stringify(pendingToInsert)
+      body: JSON.stringify(insertedPending)
     });
     if (!insRes.ok) {
-      const txt = await insRes.text();
-      errors.push(`Supabase insert failed: ${txt}`);
+      const errTxt = await insRes.text();
+      errors.push(`Supabase insert failed: ${errTxt}`);
     }
   }
 
-  // Record run in scanner_logs table created in Step 1
   await fetch(`${SUPABASE_URL}/rest/v1/scanner_logs`, {
     method: "POST",
     headers: sbHeaders,
     body: JSON.stringify([{
-      run_source: "pdf_scanner",
-      status: errors.length === 0 ? "success" : (pendingToInsert.length > 0 ? "partial" : "failed"),
-      sources_checked: PDF_SOURCE_PAGES.length,
-      new_pending_count: pendingToInsert.length,
-      updated_jobs_count: 0,
-      duplicates_skipped: 0,
+      run_source: "auto_pdf_link_scanner",
+      status: errors.length === 0 ? "success" : (insertedPending.length > 0 || updatedPdfLinksCount > 0 ? "partial" : "failed"),
+      sources_checked: OFFICIAL_PDF_PAGES.length,
+      new_pending_count: insertedPending.length,
+      updated_jobs_count: updatedPdfLinksCount,
+      duplicates_skipped: duplicatesCount,
       error_message: errors.length ? errors.join(" | ").slice(0, 1000) : null,
       details: { todayIst, errors }
     }])
   }).catch(() => {});
 
-  console.log(`PDF Scanner finished. Added ${pendingToInsert.length} pending records. Errors: ${errors.length}`);
+  console.log(`Automatic PDF Link Scanner done. New pending: ${insertedPending.length}, Updated PDF links: ${updatedPdfLinksCount}, Duplicates: ${duplicatesCount}, Errors: ${errors.length}`);
 }
 
-runPdfScanner();
+runAutomaticPdfLinkFinder();
