@@ -393,4 +393,3 @@ async function fetchAndSync() {
 }
 
 fetchAndSync();
-                
