@@ -2395,52 +2395,8 @@
   setTimeout(fixMobileDateFilterLayout, 300);
 })();
 </script>
-  <!-- HIDE TECHNICAL SUPABASE STATUS FROM PUBLIC VISITORS -->
-<script>
-(function () {
-  function isAdminHash() {
-    return /^#admin\b/i.test(window.location.hash || "");
-  }
-
-  function sanitizeStatusForVisitors() {
-    const badge = document.getElementById("systemStatusBadge");
-    const dot = document.getElementById("statusDot");
-    const alertBanner = document.getElementById("connectionAlertBanner");
-
-    if (isAdminHash()) {
-      if (badge) badge.classList.remove("hidden");
-      if (dot) dot.classList.remove("hidden");
-      return;
-    }
-
-    if (dot) dot.classList.add("hidden");
-    if (alertBanner) alertBanner.classList.add("hidden");
-
-    if (badge) {
-      const txt = String(badge.textContent || "").toLowerCase();
-      if (txt.includes("supabase live") || txt.includes("active jobs")) {
-        badge.className = "text-emerald-300 font-bold";
-        badge.textContent = "CG Rojgar Update • Live";
-      } else if (txt.includes("offline") || txt.includes("disconnected") || txt.includes("जुड़ रहा")) {
-        badge.className = "text-amber-200 font-semibold";
-        badge.textContent = "ताज़ा अपडेट लोड हो रहे हैं...";
-      }
-    }
-  }
-
-  window.addEventListener("DOMContentLoaded", () => {
-    sanitizeStatusForVisitors();
-    const statusBar = document.getElementById("systemStatusBadge")?.parentElement;
-    if (statusBar && typeof MutationObserver !== "undefined") {
-      const obs = new MutationObserver(() => sanitizeStatusForVisitors());
-      obs.observe(statusBar, { childList: true, characterData: true, subtree: true, attributes: true });
-    }
-  });
-
-  window.addEventListener("hashchange", sanitizeStatusForVisitors);
-})();
-</script>
-  <!-- HINGLISH 400-500 WORD ROTATING MODAL CAPTION + POST-TYPE SPECIFIC CONTENT -->
+  
+<!-- HINGLISH 400-500 WORD ROTATING MODAL CAPTION + POST-TYPE SPECIFIC CONTENT -->
 <script>
 (function () {
   if (window.__cgHinglishCaptionObserver) return;
