@@ -2375,4 +2375,256 @@
     document.addEventListener("keydown", e => { if (e.key === "Escape") { closeJobModal(); closeSocialModal(); } });
   </script>
 </body>
+  <!-- MOBILE DATE FILTER LAYOUT FIX -->
+<script>
+(function () {
+  function fixMobileDateFilterLayout() {
+    const dateInp = document.getElementById("advFilterLastDate");
+    const resetBtn = document.getElementById("advFilterResetBtn");
+    if (!dateInp || !resetBtn) return;
+
+    const wrap = dateInp.parentElement;
+    if (wrap) {
+      wrap.className = "col-span-2 sm:col-span-1 flex items-center gap-2";
+    }
+    dateInp.className = "flex-1 w-full min-w-[140px] px-3 py-2 text-xs font-semibold border border-slate-300 rounded-xl bg-white text-slate-800";
+    resetBtn.className = "px-3 py-2 text-xs font-extrabold bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl shrink-0";
+  }
+
+  window.addEventListener("DOMContentLoaded", fixMobileDateFilterLayout);
+  setTimeout(fixMobileDateFilterLayout, 300);
+})();
+</script>
+  <!-- HIDE TECHNICAL SUPABASE STATUS FROM PUBLIC VISITORS -->
+<script>
+(function () {
+  function isAdminHash() {
+    return /^#admin\b/i.test(window.location.hash || "");
+  }
+
+  function sanitizeStatusForVisitors() {
+    const badge = document.getElementById("systemStatusBadge");
+    const dot = document.getElementById("statusDot");
+    const alertBanner = document.getElementById("connectionAlertBanner");
+
+    if (isAdminHash()) {
+      if (badge) badge.classList.remove("hidden");
+      if (dot) dot.classList.remove("hidden");
+      return;
+    }
+
+    if (dot) dot.classList.add("hidden");
+    if (alertBanner) alertBanner.classList.add("hidden");
+
+    if (badge) {
+      const txt = String(badge.textContent || "").toLowerCase();
+      if (txt.includes("supabase live") || txt.includes("active jobs")) {
+        badge.className = "text-emerald-300 font-bold";
+        badge.textContent = "CG Rojgar Update • Live";
+      } else if (txt.includes("offline") || txt.includes("disconnected") || txt.includes("जुड़ रहा")) {
+        badge.className = "text-amber-200 font-semibold";
+        badge.textContent = "ताज़ा अपडेट लोड हो रहे हैं...";
+      }
+    }
+  }
+
+  window.addEventListener("DOMContentLoaded", () => {
+    sanitizeStatusForVisitors();
+    const statusBar = document.getElementById("systemStatusBadge")?.parentElement;
+    if (statusBar && typeof MutationObserver !== "undefined") {
+      const obs = new MutationObserver(() => sanitizeStatusForVisitors());
+      obs.observe(statusBar, { childList: true, characterData: true, subtree: true, attributes: true });
+    }
+  });
+
+  window.addEventListener("hashchange", sanitizeStatusForVisitors);
+})();
+</script>
+  <!-- HINGLISH 400-500 WORD ROTATING MODAL CAPTION + POST-TYPE SPECIFIC CONTENT -->
+<script>
+(function () {
+  if (window.__cgHinglishCaptionObserver) return;
+  window.__cgHinglishCaptionObserver = true;
+
+  let lastAppliedKey = "";
+
+  function esc(v) {
+    return String(v ?? "").replace(/[&<>"']/g, ch => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[ch]));
+  }
+
+  function cleanVal(v) {
+    const s = String(v ?? "").trim();
+    return s && !/^(n\/a|na|null|undefined|not available|-)$/i.test(s) ? s : "Not Available";
+  }
+
+  function detectPostKind(job) {
+    const text = `${job.title || ""} ${job.department || ""} ${job.summary || ""} ${job.board || ""} ${job.rawBoard || ""}`.toLowerCase();
+    const isUni = /prsu|ravishankar|csvtu|atal bihari|abvv|bilaspur university|hemchand|durg university|sant gahira|sggu|surguja university|mahendra karma|bastar university|nandkumar patel|snpv|raigarh university|pssou|sundarlal sharma|university|विश्वविद्यालय/.test(text);
+    if (isUni) {
+      return /result|रिजल्ट|परिणाम|marksheet|अंकसूची/.test(text) ? "uni_result" : "uni_exam";
+    }
+    if (job.board === "samvida" || /samvida|संविदा|nhm|sages|cmho|कलेक्टर|जिला पंचायत/.test(text)) {
+      return "samvida";
+    }
+    if (job.board === "central" || /\bssc\b|\brailway\b|\brrb\b|\bupsc\b|\bibps\b|\bsbi\b|\bindia post\b|\barmy\b|\bcapf\b|\baiims\b|केंद्र सरकार/.test(text)) {
+      return "central";
+    }
+    if (job.board === "private" || /private|company|walk-in|walk in|hiring|प्राइवेट|कंपनी/.test(text)) {
+      return "private_job";
+    }
+    return "cg_govt";
+  }
+
+  function getFormatIndex(job) {
+    const seed = `${job.id || ""}::${job.title || ""}`;
+    let h = 0;
+    for (let i = 0; i < seed.length; i++) {
+      h = ((h << 5) - h + seed.charCodeAt(i)) | 0;
+    }
+    return Math.abs(h) % 5;
+  }
+
+  function buildHinglishCaptionHtml(job) {
+    const kind = detectPostKind(job);
+    const fmt = getFormatIndex(job);
+
+    const title = esc(cleanVal(job.title));
+    const dept = esc(cleanVal(job.department));
+    const dist = esc(cleanVal(job.district));
+    const posts = esc(cleanVal(job.posts));
+    const qual = esc(cleanVal(job.qualification));
+    const age = esc(cleanVal(job.ageLimit || job.age_limit));
+    const sal = esc(cleanVal(job.salary));
+    const lastDt = esc(cleanVal(job.lastDate || job.last_date));
+    const sel = esc(cleanVal(job.selection || job.selection_process));
+    const summary = esc(cleanVal(job.summary));
+    const rawExtra = String(job.details || "").trim();
+    const extraBlock = rawExtra && rawExtra !== String(job.summary || "").trim()
+      ? `<div class="rounded-xl border border-sky-200 bg-sky-50/70 p-4 space-y-1.5"><h4 class="font-extrabold text-navy-900 text-sm">Extra Details</h4><p class="whitespace-pre-line text-xs sm:text-sm">${esc(rawExtra)}</p></div>`
+      : "";
+
+    const formatNames = [
+      "Format 1/5: Overview -> Main Points -> Process -> FAQ",
+      "Format 2/5: Main Points First -> Overview -> Caution -> Process",
+      "Format 3/5: Overview -> Preparation -> Details -> FAQ",
+      "Format 4/5: Step-by-Step -> Details -> Overview -> Advisory",
+      "Format 5/5: Editorial Flow -> Advisory -> Details -> Process"
+    ];
+
+    let intro = "", b1 = "", b2 = "", b3 = "", b4 = "";
+
+    if (kind === "uni_result") {
+      intro = `<p><strong>${title}</strong> se juda yeh result update <strong>${dept}</strong> (${dist}) ke students ke liye share kiya gaya hai. ${summary} University exam ka result aane ya update hone ke baad students ke liye zaroori hota hai ki woh apna result dhyan se check karein, roll number ya enrollment number ke hisaab se marks milayein, ATKT/supply ya revaluation ke rules samjhein aur aage ki class ya marksheet se jude niyamon ka palan karein. Is detailed caption mein aapko result dekhne aur aage ke kadam ko aasaan Hinglish mein samjhaya gaya hai taaki kisi tarah ki confusion na ho.</p>`;
+
+      b1 = `<section class="rounded-xl border border-indigo-200 bg-white p-4 space-y-2"><h4 class="font-extrabold text-indigo-950 text-sm sm:text-base">Result Check Karne Aur Verify Karne Ki Zaroori Baatein</h4><p>University ke exam results sirf official portal par available record aur student ke roll number ya enrollment detail ke aadhar par hi manya hote hain. Is update ke liye darj reference date <strong>${lastDt}</strong> aur sambandhit course/class detail <strong>${qual}</strong> hai. Kai baar university sabhi subjects ya semesters ka result ek saath na nikal kar phase-wise jari karti hai, isliye agar aapka subject ya semester turant list mein na dikhe to official website par naye update ka intezar karna behtar rehta hai.</p></section>`;
+
+      b2 = `<section class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2"><h4 class="font-extrabold text-navy-900 text-sm sm:text-base">Marksheet, ATKT / Revaluation Aur Aage Ki Padhai</h4><p>Online result khulne ke baad apna naam, father/mother name, roll number, subject-wise marks, total aur pass/fail ya ATKT status achhi tarah check karein. Agar kisi paper ke marks ko lekar koi doubt ho, to university dwara tay samay-seema ke andar revaluation ya retotalling ke niyamon ki jaanch karein. Agli kaksha mein admission, scholarship ya transfer/migration ke liye result ki copy aur original marksheet surakshit rakhna bahut zaroori hai.</p></section>`;
+
+      b3 = `<section class="rounded-xl border border-slate-200 bg-white p-4 space-y-2"><h4 class="font-extrabold text-navy-900 text-sm sm:text-base">Students Ke Liye Practical Salah</h4><ul class="list-disc pl-5 space-y-1 text-xs sm:text-sm"><li>Result portal par sahi session (Annual/Semester) aur course select karein.</li><li>Server slow hone par baar-baar refresh karne ke bajay thodi der baad dobara try karein.</li><li>Kisi unknown link ya vyakti ko apna roll number, password ya koi fee na dein.</li><li>College notice board aur university ki official notification se final confirmation karein.</li></ul></section>`;
+
+      b4 = `<section class="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2"><h4 class="font-extrabold text-amber-950 text-sm sm:text-base">Result Se Jude Aam Sawal (FAQ)</h4><p class="text-xs sm:text-sm"><strong>Kya yeh kisi job ki vacancy hai?</strong> Nahi, yeh university ke exam result se judi educational update hai.</p><p class="text-xs sm:text-sm"><strong>Final aur valid result kahan milega?</strong> Sambandhit university ki official website par jari record hi antim roop se manya hota hai.</p></section>`;
+    } else if (kind === "uni_exam") {
+      intro = `<p><strong>${title}</strong> se judi yeh academic update <strong>${dept}</strong> (${dist}) ke regular aur private/ATKT students ke liye di gayi hai. ${summary} University exams mein exam form bharne, time table dekhne, exam center ki jaankari lene aur admit card download karne ki last date bahut mahatvapurna hoti hai. Samay par steps poore karne se late fee aur exam center se judi pareshani se bacha ja sakta hai.</p>`;
+
+      b1 = `<section class="rounded-xl border border-indigo-200 bg-white p-4 space-y-2"><h4 class="font-extrabold text-indigo-950 text-sm sm:text-base">Exam Form, Time Table Aur Admit Card Ki Jankari</h4><p>Uplabdh detail ke anusaar reference date <strong>${lastDt}</strong> aur sambandhit class/course <strong>${qual}</strong> darj hai. Students ko chahiye ki woh apne Regular, Private ya ATKT/Ex category ke hisaab se hi sahi link chunein. Kai baar normal fee ke baad late fee ke saath alag date di jaati hai, isliye official notice ke har point ko dhyan se padhein.</p></section>`;
+
+      b2 = `<section class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2"><h4 class="font-extrabold text-navy-900 text-sm sm:text-base">Form Bharne Aur Tayari Ke Dauran Savdhani</h4><p>Exam form bharte samay subject code, medium, category aur pichhli kaksha ke details ka sahi milan karein. Agar hard copy college mein jama karni anivarya ho, to last date se pehle fee receipt aur zaroori documents ke saath jama karein. Time table aane par har paper ki date aur shift alag se note kar lein taaki kisi exam ki date miss na ho.</p></section>`;
+
+      b3 = `<section class="rounded-xl border border-slate-200 bg-white p-4 space-y-2"><h4 class="font-extrabold text-navy-900 text-sm sm:text-base">Students Ki Quick Checklist</h4><ul class="list-disc pl-5 space-y-1 text-xs sm:text-sm"><li>Enrollment number aur purane roll number ki sahi detail paas rakhein.</li><li>Online payment ke baad receipt aur form ki copy save karke rakhein.</li><li>Admit card par photo, sign aur exam center ka pata pehle check kar lein.</li><li>Kisi bhi badlav ke liye university ki official website dekhte rahein.</li></ul></section>`;
+
+      b4 = `<section class="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2"><h4 class="font-extrabold text-amber-950 text-sm sm:text-base">Mahatvapurna Suchna</h4><p class="text-xs sm:text-sm">University dwara exam dates ya niyamon mein badlav sambhav hai. Antim aur valid jaankari ke liye sambandhit university ke official portal ko hi aadhar maanein.</p></section>`;
+    } else if (kind === "samvida") {
+      intro = `<p><strong>${title}</strong> ke antargat <strong>${dept}</strong> (${dist}) se judi yeh samvida/project recruitment update candidates ke guidance ke liye di gayi hai. ${summary} Chhattisgarh ke alag-alag zilon aur vibhagon mein samvida padon par chayan ke liye eligibility, work experience, local/district rules aur interview ya merit process ka spasht palan zaroori hota hai. Neeche is mauke se jude mukhya points ko aasaan bhasha mein samjhaya gaya hai.</p>`;
+
+      b1 = `<section class="rounded-xl border border-emerald-200 bg-white p-4 space-y-2"><h4 class="font-extrabold text-emerald-950 text-sm sm:text-base">Samvida Pad, Remuneration Aur Eligibility Detail</h4><p>Uplabdh jaankari ke anusaar kul pad <strong>${posts}</strong>, last date <strong>${lastDt}</strong>, qualification <strong>${qual}</strong>, age limit <strong>${age}</strong> aur mandey/salary <strong>${sal}</strong> darj kiya gaya hai. Samvida bhartiyon mein contract period, mandey ki shartein aur anubhav ke ank advertisement ke niyamon ke hisaab se alag-alag ho sakte hain, isliye apply karne se pehle mool vigyapan zaroor padhein.</p></section>`;
+
+      b2 = `<section class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2"><h4 class="font-extrabold text-navy-900 text-sm sm:text-base">Selection Process Aur Apply Karne Ka Tarika</h4><p>Is bharti ke liye darj chayan prakriya <strong>${sel}</strong> hai. Kai samvida bhartiyon mein application prescribed format mein speed post/dak, email, online link ya walk-in interview ke zariye li jaati hai. Apne educational certificates, experience certificate, domicile/caste certificate aur ID proof ki copy pehle se taiyar rakhein.</p></section>`;
+
+      b3 = `<section class="rounded-xl border border-slate-200 bg-white p-4 space-y-2"><h4 class="font-extrabold text-navy-900 text-sm sm:text-base">Apply Karne Se Pehle Kya Check Karein?</h4><ul class="list-disc pl-5 space-y-1 text-xs sm:text-sm"><li>Kya aapki degree/diploma aur experience notification ki sharton se match karte hain?</li><li>Form bhejne ka sahi address, medium aur last time kya hai?</li><li>Sabhi documents par date aur signature clear hain ya nahi?</li><li>Kisi bhi unauthorized vyakti ya agent ko job ke naam par paise na dein.</li></ul></section>`;
+
+      b4 = `<section class="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2"><h4 class="font-extrabold text-amber-950 text-sm sm:text-base">Disclaimer Aur Official Confirmation</h4><p class="text-xs sm:text-sm">Samvida padon ki sankhya, merit list aur niyam sambandhit karyalaya/vibhag ke official order ke adheen rehte hain. Apply karne se pehle mool vigyapan se sabhi baatein verify karein.</p></section>`;
+    } else if (kind === "private_job") {
+      intro = `<p><strong>${title}</strong> ke zariye <strong>${dept}</strong> (${dist}) mein private sector job opportunity se judi jaankari yahan di gayi hai. ${summary} Private companies ya institutions mein apply karte waqt job role, work location, salary structure, shift timing aur interview ki sharton ko pehle se clear samajh lena candidates ke liye bahut faydemand rehta hai.</p>`;
+
+      b1 = `<section class="rounded-xl border border-orange-200 bg-white p-4 space-y-2"><h4 class="font-extrabold text-saffron-800 text-sm sm:text-base">Role, Salary Aur Qualification Ki Jankari</h4><p>Darj detail ke anusaar vacancies/positions <strong>${posts}</strong>, last/interview date <strong>${lastDt}</strong>, qualification <strong>${qual}</strong> aur salary <strong>${sal}</strong> hai. Private sector mein salary Fixed, CTC ya Incentive-based ho sakti hai, aur chayan prakriya <strong>${sel}</strong> ke anusaar company dwara tay ki jaati hai.</p></section>`;
+
+      b2 = `<section class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2"><h4 class="font-extrabold text-navy-900 text-sm sm:text-base">Interview Aur Joining Ke Dauran Savdhani</h4><p>Interview ya contact karne se pehle apna updated resume, ID proof aur educational documents saath rakhein. Kisi bhi company mein join karne se pehle working hours, leave policy, salary date aur offer letter ki shartein spasht roop se pooch lein. Kisi bhi job ya interview ke badle registration fee ya advance amount maangne wale sandigdh offer se bachkar rahein.</p></section>`;
+
+      b3 = `<section class="rounded-xl border border-slate-200 bg-white p-4 space-y-2"><h4 class="font-extrabold text-navy-900 text-sm sm:text-base">Candidates Ke Liye Useful Tips</h4><ul class="list-disc pl-5 space-y-1 text-xs sm:text-sm"><li>Company ke address aur contact details ki sachhai apne star par check karein.</li><li>Salary mein PF/ESIC ya kisi deduction ke baare mein clear jaankari lein.</li><li>Interview ke samay par pahunchein aur original documents sambhal kar rakhein.</li><li>Unverified call ya message par bank ya OTP detail share na karein.</li></ul></section>`;
+
+      b4 = `<section class="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2"><h4 class="font-extrabold text-amber-950 text-sm sm:text-base">Suchna Note</h4><p class="text-xs sm:text-sm">Yeh portal sirf job information share karne ka madhyam hai; pad, salary aur selection ki final shartein sambandhit employer/company par nirbhar karti hain.</p></section>`;
+    } else {
+      const sectorName = kind === "central" ? "Central Govt / All-India recruitment" : "Chhattisgarh Govt / State recruitment";
+      intro = `<p><strong>${title}</strong> se sambandhit yeh ${sectorName} update <strong>${dept}</strong> (${dist}) ke sandarbh mein candidates ki suvidha ke liye taiyar ki gayi hai. ${summary} Sarkari bharti parikshaon ki taiyari kar rahe aspirants ke liye post detail, educational qualification, age limit, selection stages aur last date ko sahi kram mein samajhna sabse pehla aur zaroori kadam hai.</p>`;
+
+      b1 = `<section class="rounded-xl border border-slate-200 bg-white p-4 space-y-2"><h4 class="font-extrabold text-navy-900 text-sm sm:text-base">Vacancy, Qualification, Age Aur Pay Scale Detail</h4><p>Uplabdh detail ke anusaar kul pad <strong>${posts}</strong>, last date <strong>${lastDt}</strong>, qualification <strong>${qual}</strong>, age limit <strong>${age}</strong>, salary/pay scale <strong>${sal}</strong> aur selection process <strong>${sel}</strong> darj hai. Har bharti mein category-wise reservation, age relaxation, zaroori technical/computer qualification aur document verification ke niyam official notification ke hisaab se laagu hote hain.</p></section>`;
+
+      b2 = `<section class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2"><h4 class="font-extrabold text-navy-900 text-sm sm:text-base">Application Process Aur Time Management</h4><p>Form bharne se pehle official notification mein diye gaye nirdeshon ke anusaar apne certificates, photo aur signature ki jaanch kar lein. Last date ke kareeb portal par traffic badhne ki sambhavna rehti hai, isliye samay rehte form complete karna behtar rehta hai. Form submit karne ke baad registration/application number, fee receipt aur submitted form ki copy surakshit rakhein.</p></section>`;
+
+      b3 = `<section class="rounded-xl border border-slate-200 bg-white p-4 space-y-2"><h4 class="font-extrabold text-navy-900 text-sm sm:text-base">Aspirants Ke Liye Mahatvapurna Baatein</h4><ul class="list-disc pl-5 space-y-1 text-xs sm:text-sm"><li>Naam, DOB aur category ki jaankari original documents ke hisaab se hi bharein.</li><li>Syllabus, exam center aur application fee ke niyam mool vigyapan se milayein.</li><li>Admit card, answer key, result aur counselling ke liye official portal dekhte rahein.</li><li>Kisi bhi afwah ya unauthorized vyakti ke bharose na rahein.</li></ul></section>`;
+
+      b4 = `<section class="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2"><h4 class="font-extrabold text-amber-950 text-sm sm:text-base">Official Confirmation Aur Disclaimer</h4><p class="text-xs sm:text-sm">Bharti se judi kisi bhi update ya sudhar ki sthiti mein sambandhit commission/department dwara jari official notification aur corrigendum hi sarvamany honge.</p></section>`;
+    }
+
+    const layouts = [
+      [intro, b1, b2, b3, b4],
+      [b1, intro, b3, b2, b4],
+      [intro, b2, b1, b4, b3],
+      [b2, b1, intro, b3, b4],
+      [intro, b3, b1, b2, b4]
+    ];
+
+    return `
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+        <span class="bg-indigo-50 text-indigo-800 font-bold px-2.5 py-0.5 rounded-full">${esc(formatNames[fmt])}</span>
+        <span>Hinglish Detailed Caption • Verify from Official Source</span>
+      </div>
+      <div class="space-y-3 text-xs sm:text-sm text-slate-700 leading-7">
+        ${layouts[fmt].join("")}
+        ${extraBlock}
+      </div>
+    `;
+  }
+
+  function findJobForModal() {
+    const titleEl = document.getElementById("modalTitle");
+    const deptEl = document.getElementById("modalDept");
+    const t = (titleEl?.textContent || "").trim();
+    const d = (deptEl?.textContent || "").trim();
+    const all = [...(window.jobsList || []), ...(window.adminAllJobsList || [])];
+    return all.find(j => j && String(j.title || "").trim() === t && (!d || String(j.department || "").trim() === d))
+      || all.find(j => j && String(j.title || "").trim() === t)
+      || window.activeModalJob
+      || null;
+  }
+
+  function applyHinglishToModal() {
+    const modal = document.getElementById("jobDetailModal");
+    const articleEl = document.getElementById("modalLongArticle");
+    if (!modal || !articleEl || modal.classList.contains("hidden")) {
+      lastAppliedKey = "";
+      return;
+    }
+    const job = findJobForModal();
+    if (!job) return;
+    const key = `${job.id || ""}::${job.title || ""}::${articleEl.dataset.hinglishDone || "0"}`;
+    if (articleEl.dataset.hinglishDone === "1" && key === lastAppliedKey && articleEl.children.length >= 2) return;
+    lastAppliedKey = key;
+    articleEl.dataset.hinglishDone = "1";
+    articleEl.innerHTML = buildHinglishCaptionHtml(job);
+  }
+
+  window.addEventListener("DOMContentLoaded", () => {
+    const modal = document.getElementById("jobDetailModal");
+    if (!modal) return;
+    const observer = new MutationObserver(() => {
+      applyHinglishToModal();
+    });
+    observer.observe(modal, { attributes: true, childList: true, subtree: true });
+  });
+})();
+        </script>
+  
 </html>
