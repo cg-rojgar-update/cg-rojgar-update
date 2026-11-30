@@ -2643,5 +2643,168 @@
 
   window.addEventListener("DOMContentLoaded", injectAdminPdfAutoFill);
 </script>
+<!-- RICH 400-500 WORD ROTATING POST ARTICLE + POST-TYPE SPECIFIC CAPTIONS -->
+<script>
+(function () {
+  function esc(v) {
+    return typeof escapeHtml === "function"
+      ? escapeHtml(v)
+      : String(v ?? "").replace(/[&<>"']/g, c => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        }[c]));
+  }
+
+  function cleanVal(v) {
+    const s = String(v ?? "").trim();
+    return s && !/^(n\/a|na|null|undefined|not available|-)$/i.test(s) ? s : "Not Available";
+  }
+
+  function classifyPost(job) {
+    const text = `${job.title || ""} ${job.department || ""} ${job.summary || ""} ${job.board || ""} ${job.rawBoard || ""}`.toLowerCase();
+    const isUni = /prsu|ravishankar|csvtu|atal bihari|abvv|bilaspur university|hemchand|durg university|sant gahira|sggu|surguja university|mahendra karma|bastar university|nandkumar patel|snpv|raigarh university|pssou|sundarlal sharma|university|विश्वविद्यालय/.test(text);
+    if (isUni) {
+      return /result|रिजल्ट|परिणाम|marksheet|अंकसूची/.test(text) ? "uni_result" : "uni_exam";
+    }
+    if (job.board === "samvida" || /samvida|संविदा|nhm|sages|cmho|कलेक्टर|जिला पंचायत/.test(text)) {
+      return "samvida";
+    }
+    if (job.board === "central" || /\bssc\b|\brailway\b|\brrb\b|\bupsc\b|\bibps\b|\bsbi\b|\bindia post\b|\barmy\b|\bcapf\b|\baiims\b|केंद्र सरकार/.test(text)) {
+      return "central";
+    }
+    if (job.board === "private" || /private|company|walk-in|walk in|hiring|प्राइवेट|कंपनी/.test(text)) {
+      return "private_job";
+    }
+    return "cg_govt";
+  }
+
+  function getFormatVariantIndex(job) {
+    const seed = `${job.id || ""}::${job.title || ""}`;
+    let h = 0;
+    for (let i = 0; i < seed.length; i++) {
+      h = ((h << 5) - h + seed.charCodeAt(i)) | 0;
+    }
+    return Math.abs(h) % 5;
+  }
+
+  function build450WordArticle(job) {
+    const type = classifyPost(job);
+    const fmtIdx = getFormatVariantIndex(job);
+
+    const title = esc(cleanVal(job.title));
+    const dept = esc(cleanVal(job.department));
+    const dist = esc(cleanVal(job.district));
+    const posts = esc(cleanVal(job.posts));
+    const qual = esc(cleanVal(job.qualification));
+    const age = esc(cleanVal(job.ageLimit || job.age_limit));
+    const sal = esc(cleanVal(job.salary));
+    const lastDt = esc(cleanVal(job.lastDate || job.last_date));
+    const sel = esc(cleanVal(job.selection || job.selection_process));
+    const summary = esc(cleanVal(job.summary));
+    const extraDetails = job.details && String(job.details).trim() && String(job.details).trim() !== String(job.summary).trim()
+      ? `<p class="whitespace-pre-line">${esc(job.details)}</p>`
+      : "";
+
+    const formatNames = [
+      "विस्तृत मार्गदर्शिका क्रम (Overview → Eligibility → Action → FAQ)",
+      "मुख्य बिंदु पहले क्रम (Key Highlights → Eligibility → Caution → Steps)",
+      "तैयारी व दस्तावेज़ क्रम (Preparation → Eligibility → Dates → FAQ)",
+      "चरणबद्ध प्रक्रिया क्रम (Step-by-Step Guide → Rules → Candidate Note)",
+      "संपादकीय विश्लेषण क्रम (Context → Details → Verification → FAQ)"
+    ];
+
+    let introPara = "";
+    let secA = "";
+    let secB = "";
+    let secC = "";
+    let secD = "";
+
+    if (type === "uni_result") {
+      introPara = `<p><strong>${title}</strong> से संबंधित यह परिणाम सूचना <strong>${dept}</strong> (${dist}) के संदर्भ में साझा की गई है। ${summary} विश्वविद्यालय परीक्षा के परिणाम जारी होने या अपडेट होने पर छात्रों के मन में अंकों, श्रेणी, पूरक (ATKT/Supply) और अगली कक्षा में प्रवेश को लेकर कई प्रश्न रहते हैं। इस विस्तृत विवरण का उद्देश्य आपको परिणाम देखने और आगे की प्रक्रिया को शांत व व्यवस्थित तरीके से समझने में मदद करना है, ताकि किसी भी भ्रम या जल्दबाजी से बचा जा सके।</p>`;
+
+      secA = `<section class="rounded-xl border border-indigo-200 bg-white p-4 space-y-2"><h4 class="font-extrabold text-indigo-950 text-sm sm:text-base">परिणाम देखने और सत्यापित करने की मुख्य बातें</h4><p>विश्वविद्यालय के परिणाम केवल आधिकारिक पोर्टल पर जारी सूचना और छात्र के रोल नंबर या एनरोलमेंट विवरण के आधार पर ही मान्य होते हैं। संबंधित सूचना या अंतिम अपडेट संदर्भ <strong>${lastDt}</strong> दर्ज है, जबकि संबंधित संकाय/पाठ्यक्रम का विवरण <strong>${qual}</strong> के रूप में उपलब्ध है। कई बार विश्वविद्यालय एक साथ सभी संकायों या सेमेस्टरों का परिणाम जारी न करके चरणवार (Phase-wise) परिणाम प्रकाशित करते हैं, इसलिए यदि आपका विषय या सेमेस्टर तुरंत सूची में न दिखे तो अगले अपडेट की प्रतीक्षा करना उचित रहता है।</p></section>`;
+
+      secB = `<section class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2"><h4 class="font-extrabold text-navy-900 text-sm sm:text-base">अंकसूची, ATKT / Revaluation और आगे के चरण</h4><p>परिणाम देखने के बाद सबसे पहले अपना नाम, पिता/माता का नाम, रोल नंबर, विषयवार अंक, कुल योग और उत्तीर्ण/अनुत्तीर्ण या पूरक स्थिति ध्यान से मिलाएं। यदि किसी विषय के अंकों को लेकर शंका हो, तो विश्वविद्यालय द्वारा निर्धारित समय-सीमा के भीतर पुनर्मूल्यांकन (Revaluation) या पुनर्गणना (Retotalling) के नियमों की जांच करें। नियमित और स्वाध्यायी (Private) छात्रों के लिए अगली कक्षा में प्रवेश या परीक्षा फॉर्म भरने की पात्रता भी इसी परिणाम पर निर्भर करती है, इसलिए मूल अंकसूची या ऑनलाइन प्रिंट की प्रति सुरक्षित रखना आवश्यक है।</p></section>`;
+
+      secC = `<section class="rounded-xl border border-slate-200 bg-white p-4 space-y-2"><h4 class="font-extrabold text-navy-900 text-sm sm:text-base">छात्रों के लिए व्यावहारिक सलाह</h4><ul class="list-disc pl-5 space-y-1 text-xs sm:text-sm"><li>परिणाम पोर्टल खोलते समय सही परीक्षा सत्र (Annual/Semester) और कोर्स चुनें।</li><li>सर्वर व्यस्त होने पर पेज बार-बार रिफ्रेश करने के बजाय कुछ समय बाद पुनः प्रयास करें।</li><li>किसी अनधिकृत लिंक या संदिग्ध व्यक्ति को अपना रोल नंबर, जन्मतिथि या शुल्क न दें।</li><li>छात्रवृत्ति, माइग्रेशन या अगली कक्षा में दाखिले से पहले महाविद्यालय/विश्वविद्यालय के नोटिस बोर्ड से पुष्टि करें।</li></ul></section>`;
+
+      secD = `<section class="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2"><h4 class="font-extrabold text-amber-950 text-sm sm:text-base">परिणाम से जुड़े सामान्य सवाल</h4><p class="text-xs sm:text-sm"><strong>क्या यह किसी नौकरी की भर्ती है?</strong> नहीं, यह विश्वविद्यालय के परीक्षा परिणाम/अपडेट से जुड़ी सूचना है।</p><p class="text-xs sm:text-sm"><strong>अंतिम व मान्य परिणाम कहाँ मिलेगा?</strong> केवल संबंधित विश्वविद्यालय की आधिकारिक वेबसाइट पर जारी रिकॉर्ड ही अंतिम रूप से मान्य होता है।</p></section>`;
+    } else if (type === "uni_exam") {
+      introPara = `<p><strong>${title}</strong> से जुड़ी यह शैक्षणिक सूचना <strong>${dept}</strong> (${dist}) के अंतर्गत अध्ययनरत विद्यार्थियों के लिए प्रस्तुत की गई है। ${summary} विश्वविद्यालय की परीक्षाओं में परीक्षा फॉर्म, समय-सारणी (Time Table), केंद्र सूची और प्रवेश पत्र (Admit Card) से जुड़े निर्देश समय-समय पर जारी होते हैं। सही समय पर चरण पूरे करने से विलंब शुल्क और परीक्षा केंद्र संबंधी असुविधा से बचा जा सकता है।</p>`;
+
+      secA = `<section class="rounded-xl border border-indigo-200 bg-white p-4 space-y-2"><h4 class="font-extrabold text-indigo-950 text-sm sm:text-base">परीक्षा फॉर्म, टाइम टेबल व प्रवेश पत्र का विवरण</h4><p>इस सूचना के लिए दर्ज संदर्भ तिथि <strong>${lastDt}</strong> और संबंधित पाठ्यक्रम/पात्रता विवरण <strong>${qual}</strong> है। विद्यार्थियों को चाहिए कि वे अपने नियमित (Regular), प्राइवेट (Private) या पूरक (ATKT/Ex) वर्ग के अनुसार ही संबंधित विकल्प चुनें। कई बार परीक्षा केंद्र महाविद्यालय स्तर पर आवंटित होते हैं और प्रवेश पत्र परीक्षा से कुछ दिन पूर्व उपलब्ध कराए जाते हैं, इसलिए आधिकारिक सूचना के प्रत्येक बिंदु को पढ़ना बेहद जरूरी है।</p></section>`;
+
+      secB = `<section class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2"><h4 class="font-extrabold text-navy-900 text-sm sm:text-base">आवेदन व तैयारी के दौरान ध्यान रखने योग्य बिंदु</h4><p>फॉर्म भरते समय विषय कोड, माध्यम (हिंदी/अंग्रेज़ी), श्रेणी और पिछली कक्षा के विवरण का मिलान करें। यदि फॉर्म की हार्ड कॉपी महाविद्यालय में जमा करनी हो, तो निर्धारित समय के भीतर शुल्क रसीद और आवश्यक प्रमाण-पत्रों की प्रति संलग्न करें। परीक्षा की तैयारी करते समय आधिकारिक पाठ्यक्रम और समय-सारणी के अनुसार अपनी दिनचर्या बनाएं ताकि किसी भी प्रश्नपत्र की तिथि में कोई भ्रम न रहे।</p></section>`;
+
+      secC = `<section class="rounded-xl border border-slate-200 bg-white p-4 space-y-2"><h4 class="font-extrabold text-navy-900 text-sm sm:text-base">विद्यार्थियों की जांच सूची</h4><ul class="list-disc pl-5 space-y-1 text-xs sm:text-sm"><li>नामांकन क्रमांक (Enrollment No.) और पुराने रोल नंबर की सही जानकारी रखें।</li><li>शुल्क भुगतान की स्थिति सफल (Success) होने के बाद ही पावती सुरक्षित करें।</li><li>समय-सारणी में विषय और प्रश्नपत्र के दिन व समय की दोबारा जांच करें।</li><li>परीक्षा कक्ष में केवल अनुमति प्राप्त सामग्री व प्रवेश पत्र साथ ले जाएं।</li></ul></section>`;
+
+      secD = `<section class="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2"><h4 class="font-extrabold text-amber-950 text-sm sm:text-base">महत्वपूर्ण सूचना</h4><p class="text-xs sm:text-sm">विश्वविद्यालय द्वारा परीक्षा तिथियों या फॉर्म की अंतिम तिथि में संशोधन संभव है। अंतिम निर्णय और अद्यतन जानकारी के लिए संबंधित विश्वविद्यालय के आधिकारिक पोर्टल और अपने महाविद्यालय की सूचना को प्राथमिकता दें।</p></section>`;
+    } else if (type === "samvida") {
+      introPara = `<p><strong>${title}</strong> के अंतर्गत <strong>${dept}</strong> (${dist}) से जुड़ी यह संविदा/परियोजना आधारित अवसर सूचना उम्मीदवारों के मार्गदर्शन के लिए दी गई है। ${summary} छत्तीसगढ़ के विभिन्न जिलों और विभागों में संविदा पदों पर चयन के लिए पात्रता, कार्य अनुभव, स्थानीय/जिला नियमों और साक्षात्कार या मेरिट प्रक्रिया का स्पष्ट पालन करना आवश्यक होता है।</p>`;
+
+      secA = `<section class="rounded-xl border border-emerald-200 bg-white p-4 space-y-2"><h4 class="font-extrabold text-emerald-950 text-sm sm:text-base">संविदा पद, मानदेय व पात्रता का विवरण</h4><p>उपलब्ध विवरण के अनुसार कुल पद <strong>${posts}</strong>, अंतिम तिथि <strong>${lastDt}</strong>, शैक्षणिक योग्यता <strong>${qual}</strong>, आयु सीमा <strong>${age}</strong> और मानदेय/वेतन <strong>${sal}</strong> दर्ज किया गया है। संविदा पदों में अक्सर परियोजना की अवधि, संविदा नवीनीकरण की शर्तें और निर्धारित मानदेय की संरचना विज्ञापन के अनुसार अलग-अलग होती है, इसलिए आवेदन से पहले मूल विज्ञापन पढ़ना बहुत जरूरी है।</p></section>`;
+
+      secB = `<section class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2"><h4 class="font-extrabold text-navy-900 text-sm sm:text-base">चयन प्रक्रिया और आवेदन का तरीका</h4><p>इस भर्ती के लिए दर्ज चयन प्रक्रिया <strong>${sel}</strong> है। कुछ संविदा भर्तियों में आवेदन ऑनलाइन मंगाए जाते हैं, जबकि कुछ में निर्धारित प्रपत्र भरकर ऑफ़लाइन, ईमेल या वॉक-इन साक्षात्कार/कौशल परीक्षण के माध्यम से प्रक्रिया पूरी होती है। अपने शैक्षणिक प्रमाण-पत्र, अनुभव प्रमाण-पत्र, निवास व जाति प्रमाण-पत्र तथा पहचान-पत्र की स्पष्ट प्रतियां तैयार रखें ताकि दस्तावेज़ सत्यापन में कोई बाधा न आए।</p></section>`;
+
+      secC = `<section class="rounded-xl border border-slate-200 bg-white p-4 space-y-2"><h4 class="font-extrabold text-navy-900 text-sm sm:text-base">आवेदन करने से पहले क्या जांचें?</h4><ul class="list-disc pl-5 space-y-1 text-xs sm:text-sm"><li>क्या आपकी योग्यता और वांछित अनुभव संबंधित पद की शर्तों से मेल खाते हैं?</li><li>आवेदन भेजने का माध्यम (ऑनलाइन पोर्टल, पंजीकृत डाक या निर्धारित पता) क्या है?</li><li>अंतिम तिथि और समय समाप्त होने से पहले प्रक्रिया पूरी कर लें।</li><li>किसी भी प्रकार के अनधिकृत शुल्क या बिचौलिए से सावधान रहें।</li></ul></section>`;
+
+      secD = `<section class="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2"><h4 class="font-extrabold text-amber-950 text-sm sm:text-base">अस्वीकरण एवं पुष्टि</h4><p class="text-xs sm:text-sm">संविदा भर्ती की शर्तें, पदों की संख्या और चयन सूची संबंधित विभाग/कार्यालय के आधिकारिक आदेश के अधीन रहती हैं। किसी भी निर्णय से पहले आधिकारिक विज्ञापन की पुष्टि अवश्य करें।</p></section>`;
+    } else if (type === "private_job") {
+      introPara = `<p><strong>${title}</strong> के माध्यम से <strong>${dept}</strong> (${dist}) में निजी क्षेत्र के अवसर से जुड़ी जानकारी यहाँ प्रस्तुत है। ${summary} निजी क्षेत्र में नौकरी तलाश रहे उम्मीदवारों के लिए कार्य की प्रकृति, कार्यस्थल, वेतन संरचना, कार्य समय और साक्षात्कार की शर्तों को पहले से स्पष्ट समझ लेना बेहद महत्वपूर्ण होता है।</p>`;
+
+      secA = `<section class="rounded-xl border border-orange-200 bg-white p-4 space-y-2"><h4 class="font-extrabold text-saffron-800 text-sm sm:text-base">पद, वेतन और पात्रता की जानकारी</h4><p>दर्ज विवरण के अनुसार पद/अवसर संख्या <strong>${posts}</strong>, अंतिम/साक्षात्कार तिथि <strong>${lastDt}</strong>, योग्यता <strong>${qual}</strong> और प्रस्तावित वेतन <strong>${sal}</strong> है। निजी कंपनियों में वेतन Fixed Salary, CTC या Incentive/Performance आधारित हो सकता है, तथा कार्य समय (Shift) और अनुभव की अपेक्षा भूमिका के अनुसार भिन्न हो सकती है।</p></section>`;
+
+      secB = `<section class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2"><h4 class="font-extrabold text-navy-900 text-sm sm:text-base">साक्षात्कार और आवेदन के दौरान सावधानी</h4><p>साक्षात्कार या संपर्क करने से पहले अपना अद्यतन बायोडाटा (Resume), पहचान-पत्र और शैक्षणिक दस्तावेज़ साथ रखें। यदि किसी पद के लिए साक्षात्कार या कार्यस्थल का विवरण स्पष्ट न हो, तो नियोक्ता या आधिकारिक माध्यम से इसकी पुष्टि करें। किसी भी नौकरी या इंटरव्यू के बदले संदिग्ध पंजीकरण शुल्क या अग्रिम राशि देने से बचें।</p></section>`;
+
+      secC = `<section class="rounded-xl border border-slate-200 bg-white p-4 space-y-2"><h4 class="font-extrabold text-navy-900 text-sm sm:text-base">उम्मीदवारों के लिए उपयोगी सुझाव</h4><ul class="list-disc pl-5 space-y-1 text-xs sm:text-sm"><li>वेतन में कटौती, PF/ESIC या अन्य शर्तों के बारे में स्पष्ट जानकारी लें।</li><li>कार्यस्थल का पता और पहुंचने का समय पहले से सुनिश्चित करें।</li><li>ऑफर या नियुक्ति से जुड़े दस्तावेज़ ध्यान से पढ़ें।</li><li>संपर्क विवरण की सत्यता अपने स्तर पर जांचें।</li></ul></section>`;
+
+      secD = `<section class="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2"><h4 class="font-extrabold text-amber-950 text-sm sm:text-base">सूचना नोट</h4><p class="text-xs sm:text-sm">यह पोर्टल केवल सूचना साझा करने का माध्यम है; नियोक्ता द्वारा दी गई शर्तों, रिक्तियों और चयन की जिम्मेदारी संबंधित संस्थान/नियोक्ता की होती है।</p></section>`;
+    } else {
+      const sectorLabel = type === "central" ? "केंद्र सरकार / राष्ट्रीय भर्ती" : "छत्तीसगढ़ शासन / राज्य भर्ती";
+      introPara = `<p><strong>${title}</strong> से संबंधित यह ${sectorLabel} सूचना <strong>${dept}</strong> (${dist}) के संदर्भ में उम्मीदवारों की सुविधा के लिए संकलित की गई है। ${summary} प्रतियोगी परीक्षाओं और सरकारी भर्तियों की तैयारी कर रहे अभ्यर्थियों के लिए पात्रता, आयु सीमा, चयन चरण और आवेदन की समय-सीमा को सही क्रम में समझना प्रारंभिक और सबसे अहम कदम है।</p>`;
+
+      secA = `<section class="rounded-xl border border-slate-200 bg-white p-4 space-y-2"><h4 class="font-extrabold text-navy-900 text-sm sm:text-base">रिक्ति, योग्यता, आयु और वेतन का विवरण</h4><p>उपलब्ध जानकारी के अनुसार कुल पद <strong>${posts}</strong>, अंतिम तिथि <strong>${lastDt}</strong>, शैक्षणिक योग्यता <strong>${qual}</strong>, आयु सीमा <strong>${age}</strong>, वेतनमान <strong>${sal}</strong> और चयन प्रक्रिया <strong>${sel}</strong> दर्ज है। प्रत्येक भर्ती में श्रेणीवार आरक्षण, आयु में छूट, आवश्यक तकनीकी/कंप्यूटर अर्हता और दस्तावेज़ सत्यापन के नियम आधिकारिक अधिसूचना के अनुसार लागू होते हैं।</p></section>`;
+
+      secB = `<section class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2"><h4 class="font-extrabold text-navy-900 text-sm sm:text-base">आवेदन प्रक्रिया और समय-प्रबंधन</h4><p>आवेदन करने से पूर्व अधिसूचना में दिए गए निर्देशों के अनुसार अपने प्रमाण-पत्रों, फोटो और हस्ताक्षर की जांच कर लें। अंतिम तिथियों के करीब पोर्टल पर ट्रैफ़िक बढ़ने की संभावना रहती है, इसलिए समय रहते आवेदन पूर्ण करना बेहतर रहता है। फॉर्म भरने के बाद आवेदन क्रमांक, शुल्क रसीद और भरे गए प्रपत्र की प्रति सुरक्षित रखें ताकि आगे एडमिट कार्ड या काउंसलिंग के समय काम आ सके।</p></section>`;
+
+      secC = `<section class="rounded-xl border border-slate-200 bg-white p-4 space-y-2"><h4 class="font-extrabold text-navy-900 text-sm sm:text-base">अभ्यर्थियों के लिए महत्वपूर्ण बिंदु</h4><ul class="list-disc pl-5 space-y-1 text-xs sm:text-sm"><li>नाम, जन्मतिथि और श्रेणी का विवरण मूल प्रमाण-पत्रों के अनुसार ही दर्ज करें।</li><li>परीक्षा पाठ्यक्रम, परीक्षा केंद्र और आवेदन शुल्क के नियम मूल विज्ञापन से मिलाएं।</li><li>एडमिट कार्ड, आंसर की, परिणाम और काउंसलिंग के लिए आधिकारिक सूचनाएं देखते रहें।</li><li>किसी भी अफवाह या अपुष्ट दावे पर भरोसा न करें।</li></ul></section>`;
+
+      secD = `<section class="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2"><h4 class="font-extrabold text-amber-950 text-sm sm:text-base">आधिकारिक पुष्टि एवं अस्वीकरण</h4><p class="text-xs sm:text-sm">भर्ती से जुड़ी किसी भी विसंगति या संशोधन की स्थिति में संबंधित आयोग/विभाग द्वारा जारी आधिकारिक अधिसूचना और शुद्धि-पत्र ही सर्वमान्य होंगे।</p></section>`;
+    }
+
+    const orders = [
+      [introPara, secA, secB, secC, secD],
+      [secA, introPara, secC, secB, secD],
+      [introPara, secB, secA, secD, secC],
+      [secB, secA, introPara, secC, secD],
+      [introPara, secC, secA, secB, secD]
+    ];
+
+    const bodyHtml = orders[fmtIdx].join("");
+    return `
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+        <span class="bg-indigo-50 text-indigo-800 font-bold px-2.5 py-0.5 rounded-full">लेख प्रारूप ${fmtIdx + 1}/5 · ${esc(formatNames[fmtIdx])}</span>
+        <span>विस्तृत पाठ • आधिकारिक स्रोत से पुष्टि करें</span>
+      </div>
+      <div class="space-y-3 text-xs sm:text-sm text-slate-700 leading-7">
+        ${bodyHtml}
+        ${extraDetails ? `<div class="rounded-xl border border-sky-200 bg-sky-50/70 p-4 space-y-1.5"><h4 class="font-extrabold text-navy-900 text-sm">अतिरिक्त विवरण</h4>${extraDetails}</div>` : ""}
+      </div>
+    `;
+  }
+
+  const origOpen = window.openJobModal;
+  if (typeof origOpen === "function") {
+    window.openJobModal = function (jobId) {
+      origOpen(jobId);
+      const job = (window.jobsList || []).find(j => String(j.id) === String(jobId)) ||
+                  (window.adminAllJobsList || []).find(j => String(j.id) === String(jobId));
+      const articleEl = document.getElementById("modalLongArticle");
+      if (job && articleEl) {
+        articleEl.innerHTML = build450WordArticle(job);
+      }
+    };
+  }
+})();
+</script>
 </body>
 </html>
