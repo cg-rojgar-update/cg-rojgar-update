@@ -92,7 +92,6 @@ function parseFlexibleDateToIso(raw) {
   if (!raw || typeof raw !== "string") return null;
   const s = raw.trim();
 
-  // YYYY-MM-DD
   let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
   if (m) {
     const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
@@ -102,7 +101,6 @@ function parseFlexibleDateToIso(raw) {
     return null;
   }
 
-  // DD/MM/YYYY or DD-MM-YYYY
   m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
   if (m) {
     const day = Number(m[1]);
@@ -209,7 +207,6 @@ async function fetchAndSync() {
   let feedErrors = 0;
   const errorMessages = [];
 
-  // 1. Mark past-due jobs as expired WITHOUT deleting them (IST comparison)
   try {
     const listRes = await fetch(
       `${SUPABASE_URL}/rest/v1/jobs?select=id,slug,last_date,is_expired,status`,
@@ -222,7 +219,7 @@ async function fetchAndSync() {
         continue;
       }
       const parsedDate = parseFlexibleDateToIso(String(row.last_date || ""));
-      if (!parsedDate) continue; // Invalid/empty date -> never falsely expire
+      if (!parsedDate) continue;
 
       if (parsedDate < todayIst && !row.is_expired) {
         const patchRes = await fetch(`${SUPABASE_URL}/rest/v1/jobs?id=eq.${encodeURIComponent(row.id)}`, {
@@ -242,7 +239,6 @@ async function fetchAndSync() {
     errorMessages.push(`Expiry check warning: ${e.message}`);
   }
 
-  // 2. Load existing rows for multi-signal duplicate & update matching
   const existingRes = await fetch(
     `${SUPABASE_URL}/rest/v1/jobs?select=id,title,department,source_url,official_url,notification_no,recruitment_id,last_date,details`,
     { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } }
@@ -292,7 +288,6 @@ async function fetchAndSync() {
           byNormKey.get(normKey);
 
         if (matchedExisting) {
-          // If same notification/job reappears with a newer or clearer date, update existing row instead of duplicating
           const parsedItemDate = parseFlexibleDateToIso(extractTag(item, "pubDate")) || null;
           if (parsedItemDate && parsedItemDate >= todayIst && (!matchedExisting.last_date || matchedExisting.last_date < parsedItemDate)) {
             await fetch(`${SUPABASE_URL}/rest/v1/jobs?id=eq.${encodeURIComponent(matchedExisting.id)}`, {
@@ -398,4 +393,4 @@ async function fetchAndSync() {
 }
 
 fetchAndSync();
-      .
+                
