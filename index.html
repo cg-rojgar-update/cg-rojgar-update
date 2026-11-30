@@ -2553,5 +2553,95 @@
   window.addEventListener("hashchange", applyHashAdminGate);
 })();
 </script>  
+<!-- OPTION 2 ADD-ON: ADMIN PANEL PDF LINK / FILE AUTO-FILL -->
+<script type="module">
+  import * as pdfjsLib from "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.6.82/build/pdf.min.mjs";
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.6.82/build/pdf.worker.min.mjs";
+
+  function injectAdminPdfAutoFill() {
+    const urlInput = document.getElementById("admUrl");
+    if (!urlInput || document.getElementById("admPdfAutoFillBox")) return;
+
+    const box = document.createElement("div");
+    box.id = "admPdfAutoFillBox";
+    box.className = "mt-2 p-3 rounded-xl border border-indigo-200 bg-indigo-50/70 space-y-2 text-xs";
+    box.innerHTML = `
+      <p class="font-extrabold text-indigo-950">PDF से Auto-Fill (Link या PDF File)</p>
+      <div class="flex flex-col sm:flex-row gap-2">
+        <input type="url" id="admPdfLinkInput" placeholder="Official PDF URL (.pdf)" class="flex-1 px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg" />
+        <input type="file" id="admPdfFileInput" accept="application/pdf" class="text-[11px] bg-white border border-slate-300 rounded-lg p-1" />
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" id="admExtractPdfBtn" class="bg-indigo-700 hover:bg-indigo-800 text-white font-extrabold px-3 py-1.5 rounded-lg">
+          <i class="fa-solid fa-file-pdf mr-1"></i>Extract &amp; Auto-Fill Form
+        </button>
+        <span id="admPdfStatusText" class="text-[11px] font-semibold text-slate-600"></span>
+      </div>
+    `;
+    urlInput.parentElement.appendChild(box);
+
+    document.getElementById("admExtractPdfBtn")?.addEventListener("click", async () => {
+      const statusEl = document.getElementById("admPdfStatusText");
+      const fileInput = document.getElementById("admPdfFileInput");
+      const pdfUrl = (document.getElementById("admPdfLinkInput")?.value || "").trim();
+      const file = fileInput?.files?.[0];
+
+      if (!file && !/^https?:\/\//i.test(pdfUrl)) {
+        statusEl.textContent = "कृपया वैध PDF URL डालें या PDF फाइल चुनें।";
+        return;
+      }
+
+      statusEl.textContent = "PDF पढ़ा जा रहा है...";
+      try {
+        let arrayBuffer;
+        if (file) {
+          arrayBuffer = await file.arrayBuffer();
+        } else {
+          const resp = await fetch(pdfUrl);
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          arrayBuffer = await resp.arrayBuffer();
+        }
+
+        const pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        let fullText = "";
+        const maxPages = Math.min(pdfDoc.numPages, 6);
+        for (let p = 1; p <= maxPages; p++) {
+          const page = await pdfDoc.getPage(p);
+          const content = await page.getTextContent();
+          fullText += content.items.map(it => it.str).join(" ") + "\n";
+        }
+
+        const cleanText = fullText.replace(/\s+/g, " ").trim();
+        if (!cleanText) throw new Error("PDF में पढ़ा जा सकने वाला टेक्स्ट नहीं मिला (शायद स्कैन की गई इमेज PDF है)।");
+
+        const detailsField = document.getElementById("admDetails");
+        const summaryField = document.getElementById("admSummary");
+        const titleField = document.getElementById("admTitle");
+        const lastDateField = document.getElementById("admLastDate");
+        const postsField = document.getElementById("admPosts");
+
+        if (detailsField && !detailsField.value.trim()) detailsField.value = cleanText.slice(0, 2000);
+        if (summaryField && !summaryField.value.trim()) summaryField.value = cleanText.slice(0, 240);
+        if (pdfUrl && urlInput && !urlInput.value.trim()) urlInput.value = pdfUrl;
+
+        const postMatch = cleanText.match(/(\d{1,6})\s*(posts?|vacanc(?:y|ies)|पद)/i);
+        if (postMatch && postsField && !postsField.value.trim()) postsField.value = `${postMatch[1]} Posts`;
+
+        const dateMatch = cleanText.match(/\b(\d{2}[\/\-]\d{2}[\/\-]\d{4}|\d{4}-\d{2}-\d{2})\b/);
+        if (dateMatch && lastDateField && !lastDateField.value.trim()) lastDateField.value = dateMatch[1];
+
+        if (titleField && !titleField.value.trim()) {
+          titleField.value = cleanText.slice(0, 90).trim();
+        }
+
+        statusEl.textContent = `✅ ${maxPages} पेज से टेक्स्ट निकाला गया। विवरण जांचकर सेव करें।`;
+      } catch (err) {
+        statusEl.textContent = "❌ " + (err.message || "PDF parse नहीं हो सका");
+      }
+    });
+  }
+
+  window.addEventListener("DOMContentLoaded", injectAdminPdfAutoFill);
+</script>
 </body>
 </html>
