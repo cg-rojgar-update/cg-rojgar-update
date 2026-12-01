@@ -16,7 +16,7 @@ const FEEDS = [
     requireCG: true
   },
   {
-    url: "https://news.google.com/rss/search?q=(CGPSC+OR+%22CG+Police%22+OR+%22Bilaspur+High+Court%22+OR+Chhattisgarh)+recruitment+vacancy+when:15d&hl=en-IN&gl=IN&ceid=IN:en",
+    url: "https://news.google.com/rss/search?q=(CGPSC+OR+%22CG+Police%22+OR+%22Bilaspur+High+Court%22+OR+Chhattisgarh)+(recruitment+OR+vacancy+OR+bharti)+when:15d&hl=en-IN&gl=IN&ceid=IN:en",
     board: "cg_govt",
     district: "All Chhattisgarh",
     department: "CGPSC / High Court / CG Police",
@@ -24,7 +24,7 @@ const FEEDS = [
     requireCG: true
   },
   {
-    url: "https://news.google.com/rss/search?q=(%22CG+Vyapam%22+OR+%22Chhattisgarh+govt+job%22+OR+%22Chhattisgarh+recruitment%22)+vacancy+when:15d&hl=en-IN&gl=IN&ceid=IN:en",
+    url: "https://news.google.com/rss/search?q=(%22CG+Vyapam%22+OR+%22Chhattisgarh+govt+job%22+OR+%22Chhattisgarh+recruitment%22+OR+CSPDCL+OR+%22CG+Forest%22)+(vacancy+OR+bharti+OR+notification)+when:15d&hl=en-IN&gl=IN&ceid=IN:en",
     board: "cg_govt",
     district: "All Chhattisgarh",
     department: "CG Vyapam & State Depts",
@@ -32,23 +32,23 @@ const FEEDS = [
     requireCG: true
   },
   {
-    url: "https://news.google.com/rss/search?q=Chhattisgarh+(samvida+OR+collectorate+OR+CMHO+OR+NHM+OR+SAGES+OR+Anganwadi)+vacancy+when:15d&hl=en-IN&gl=IN&ceid=IN:en",
+    url: "https://news.google.com/rss/search?q=Chhattisgarh+(samvida+OR+collectorate+OR+CMHO+OR+NHM+OR+SAGES+OR+Anganwadi+OR+%22placement+camp%22+OR+%22rojgar+mela%22)+(vacancy+OR+bharti)+when:15d&hl=en-IN&gl=IN&ceid=IN:en",
     board: "samvida",
     district: "All Chhattisgarh",
-    department: "जिला प्रशासन / CMHO / संविदा भर्ती",
+    department: "जिला प्रशासन / CMHO / संविदा / प्लेसमेंट",
     source_name: "CG District Samvida",
     requireCG: true
   },
   {
-    url: "https://news.google.com/rss/search?q=(SSC+OR+%22Railway+RRB%22+OR+%22India+Post+GDS%22+OR+IBPS)+recruitment+notification+2026+when:10d&hl=en-IN&gl=IN&ceid=IN:en",
+    url: "https://news.google.com/rss/search?q=(SSC+OR+%22Railway+RRB%22+OR+%22India+Post+GDS%22+OR+IBPS+OR+SBI+OR+PSU+OR+SECL+OR+SAIL+OR+NMDC)+recruitment+notification+when:12d&hl=en-IN&gl=IN&ceid=IN:en",
     board: "central",
     district: "All India",
-    department: "Central Govt (SSC / Railway / Defence)",
-    source_name: "Central Govt Jobs",
+    department: "Central Govt & PSU (SSC / Railway / PSU)",
+    source_name: "Central Govt & PSU",
     requireCG: false
   },
   {
-    url: "https://news.google.com/rss/search?q=(Raipur+OR+Bilaspur+OR+Durg+OR+Bhilai+OR+Korba+OR+Raigarh+OR+Jagdalpur)+(%22walk+in%22+OR+%22private+job%22+OR+hiring+OR+vacancy)+when:15d&hl=en-IN&gl=IN&ceid=IN:en",
+    url: "https://news.google.com/rss/search?q=(Raipur+OR+Bilaspur+OR+Durg+OR+Bhilai+OR+Korba+OR+Raigarh+OR+Jagdalpur+OR+Ambikapur+OR+Rajnandgaon)+(%22walk+in%22+OR+%22private+job%22+OR+hiring+OR+vacancy)+when:15d&hl=en-IN&gl=IN&ceid=IN:en",
     board: "private",
     district: "Raipur",
     department: "CG Private Companies & Walk-In",
@@ -56,7 +56,7 @@ const FEEDS = [
     requireCG: true
   },
   {
-    url: "https://news.google.com/rss/search?q=(CGPSC+OR+%22CG+Vyapam%22+OR+SSC)+(%22admit+card%22+OR+result+OR+%22answer+key%22)+when:10d&hl=en-IN&gl=IN&ceid=IN:en",
+    url: "https://news.google.com/rss/search?q=(CGPSC+OR+%22CG+Vyapam%22+OR+SSC+OR+RRB)+(%22admit+card%22+OR+result+OR+%22answer+key%22)+when:10d&hl=en-IN&gl=IN&ceid=IN:en",
     board: "admit_result",
     district: "All Chhattisgarh",
     department: "Exam Cell / Admit Card & Result",
@@ -85,11 +85,20 @@ function getIstDateIso() {
   const y = parts.find(p => p.type === "year")?.value;
   const m = parts.find(p => p.type === "month")?.value;
   const d = parts.find(p => p.type === "day")?.value;
-  return `${y}-${m}-${d}`; }  function parseFlexibleDateToIso(raw) { if (!raw \vert{}\vert{} typeof raw !== "string") return null; const s = raw.trim();  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); if (m) { const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))); if (dt.getUTCFullYear() === Number(m[1]) && dt.getUTCMonth() === Number(m[2]) - 1 && dt.getUTCDate() === Number(m[3])) { return `${m[1]}-${String(m[2]).padStart(2, "0")}-${String(m[3]).padStart(2, "0")}`;
+  return `${y}-${m}-${d}`;
+}
+
+function parseFlexibleDateToIso(raw) {
+  if (!raw || typeof raw !== "string") return null;
+  const s = raw.trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) {
+    const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    if (dt.getUTCFullYear() === Number(m[1]) && dt.getUTCMonth() === Number(m[2]) - 1 && dt.getUTCDate() === Number(m[3])) {
+      return `${m[1]}-${String(m[2]).padStart(2, "0")}-${String(m[3]).padStart(2, "0")}`;
     }
     return null;
   }
-
   m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
   if (m) {
     const day = Number(m[1]);
@@ -97,7 +106,29 @@ function getIstDateIso() {
     const year = Number(m[3]);
     const dt = new Date(Date.UTC(year, month - 1, day));
     if (dt.getUTCFullYear() === year && dt.getUTCMonth() === month - 1 && dt.getUTCDate() === day) {
-      return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`; } return null; }  return null; }  function extractTag(xml, tag) { const match = xml.match( new RegExp(`<${tag}[^>]*><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/${tag}>\vert{}<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, "i") ); return (match ? (match[1] \vert{}\vert{} match[2] \vert{}\vert{} "") : "") .replace(/<[^>]+>/g, " ") .replace(/&amp;/g, "&") .replace(/&quot;/g, '"') .replace(/&#39;/g, "'") .replace(/\s+/g, " ") .trim(); }  function detectDistrict(text, fallback) { for (const dist of CG_DISTRICTS) { if (new RegExp(`\\b${dist}\\b`, "i").test(text)) {
+      return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    }
+    return null;
+  }
+  return null;
+}
+
+function extractTag(xml, tag) {
+  const match = xml.match(
+    new RegExp(`<${tag}[^>]*><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/${tag}>|<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, "i")
+  );
+  return (match ? (match[1] || match[2] || "") : "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function detectDistrict(text, fallback) {
+  for (const dist of CG_DISTRICTS) {
+    if (new RegExp(`\\b${dist}\\b`, "i").test(text)) {
       if (dist === "Bhilai") return "Durg";
       if (dist === "Jagdalpur") return "Bastar";
       if (dist === "Ambikapur") return "Surguja";
@@ -148,7 +179,14 @@ function makeSlug(title) {
 
 const sbHeaders = {
   apikey: SERVICE_KEY,
-  Authorization: `Bearer ${SERVICE_KEY}`, "Content-Type": "application/json", Prefer: "return=representation" };  async function writeScannerLog(payload) { try { await fetch(`${SUPABASE_URL}/rest/v1/scanner_logs`, {
+  Authorization: `Bearer ${SERVICE_KEY}`,
+  "Content-Type": "application/json",
+  Prefer: "return=representation"
+};
+
+async function writeScannerLog(payload) {
+  try {
+    await fetch(`${SUPABASE_URL}/rest/v1/scanner_logs`, {
       method: "POST",
       headers: sbHeaders,
       body: JSON.stringify([payload])
@@ -168,7 +206,8 @@ async function fetchAndSync() {
 
   try {
     const listRes = await fetch(
-      `${SUPABASE_URL}/rest/v1/jobs?select=id,slug,last_date,is_expired,status`, { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } }
+      `${SUPABASE_URL}/rest/v1/jobs?select=id,slug,last_date,is_expired,status`,
+      { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } }
     );
     const allJobs = listRes.ok ? await listRes.json() : [];
 
@@ -194,10 +233,39 @@ async function fetchAndSync() {
     }
   } catch (e) {
     feedErrors++;
-    errorMessages.push(`Expiry check warning: ${e.message}`); }  const existingRes = await fetch( `${SUPABASE_URL}/rest/v1/jobs?select=id,title,department,source_url,official_url,notification_no,recruitment_id,last_date,details`,
-    { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } } ); const existingRows = existingRes.ok ? await existingRes.json() : [];  const byUrl = new Map(); const byNotif = new Map(); const byNormKey = new Map();  for (const r of existingRows) { if (r.source_url) byUrl.set(r.source_url.trim(), r); if (r.official_url) byUrl.set(r.official_url.trim(), r); if (r.notification_no) byNotif.set(String(r.notification_no).trim().toLowerCase(), r); if (r.recruitment_id) byNotif.set(String(r.recruitment_id).trim().toLowerCase(), r); if (r.title) { const k = normalizeTitleKey(r.title, r.department); if (k && k !== "::") byNormKey.set(k, r); } }  const newJobs = []; const defaultLastDate = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];  for (const feed of FEEDS) { try { const res = await fetch(feed.url, { headers: { "User-Agent": "Mozilla/5.0" } }); if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    errorMessages.push(`Expiry check warning: ${e.message}`);
+  }
+
+  const existingRes = await fetch(
+    `${SUPABASE_URL}/rest/v1/jobs?select=id,title,department,source_url,official_url,notification_no,recruitment_id,last_date,details`,
+    { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } }
+  );
+  const existingRows = existingRes.ok ? await existingRes.json() : [];
+
+  const byUrl = new Map();
+  const byNotif = new Map();
+  const byNormKey = new Map();
+
+  for (const r of existingRows) {
+    if (r.source_url) byUrl.set(r.source_url.trim(), r);
+    if (r.official_url) byUrl.set(r.official_url.trim(), r);
+    if (r.notification_no) byNotif.set(String(r.notification_no).trim().toLowerCase(), r);
+    if (r.recruitment_id) byNotif.set(String(r.recruitment_id).trim().toLowerCase(), r);
+    if (r.title) {
+      const k = normalizeTitleKey(r.title, r.department);
+      if (k && k !== "::") byNormKey.set(k, r);
+    }
+  }
+
+  const newJobs = [];
+  const defaultLastDate = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
+
+  for (const feed of FEEDS) {
+    try {
+      const res = await fetch(feed.url, { headers: { "User-Agent": "Mozilla/5.0" } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const xml = await res.text();
-      const items = xml.split("<item>").slice(1, 10);
+      const items = xml.split("<item>").slice(1, 12);
 
       for (const item of items) {
         const rawTitle = extractTag(item, "title");
@@ -243,7 +311,28 @@ async function fetchAndSync() {
         const district = feed.district === "All India" ? "All India" : detectDistrict(title, feed.district);
         const privatePrefix = feed.board === "private" ? getPrivateTag(district) : "";
         const postMatch = title.match(/(\d{1,6})\s*(posts?|vacanc(?:y|ies)|पद)/i);
-        const postsCount = postMatch ? `${postMatch[1]} पद` : "Not Available";  newJobs.push({ title, slug: makeSlug(title), board: feed.board, district, department: `${feed.department} (${source})`, notification_no: notifNo, posts: postsCount, qualification: "Not Available", salary: "Not Available", age_limit: "Not Available", application_fee: "Not Available", exam_date: "Not Available", notification_pdf_url: null, required_documents: "Not Available", selection_process: "Not Available", application_start: todayIst, last_date: defaultLastDate, summary: `${privatePrefix}${title} — आधिकारिक सूचना और आवेदन विवरण के लिए नीचे दिए गए लिंक पर जाएं।`, details: `${title}\n\nप्रकाशित स्रोत: ${source}\nजिला / क्षेत्र: ${district}\n\nमहत्वपूर्ण सूचना: यह अपडेट स्वचालित फीड स्कैनर से Pending समीक्षा के लिए लाया गया है। प्रकाशित करने से पहले आधिकारिक अधिसूचना से सभी विवरण सत्यापित करें।`,
+        const postsCount = postMatch ? `${postMatch[1]} पद` : "Not Available";
+
+        newJobs.push({
+          title,
+          slug: makeSlug(title),
+          board: feed.board,
+          district,
+          department: `${feed.department} (${source})`,
+          notification_no: notifNo,
+          posts: postsCount,
+          qualification: "Not Available",
+          salary: "Not Available",
+          age_limit: "Not Available",
+          application_fee: "Not Available",
+          exam_date: "Not Available",
+          notification_pdf_url: null,
+          required_documents: "Not Available",
+          selection_process: "Not Available",
+          application_start: todayIst,
+          last_date: defaultLastDate,
+          summary: `${privatePrefix}${title} — आधिकारिक सूचना और आवेदन विवरण के लिए नीचे दिए गए लिंक पर जाएं।`,
+          details: `${title}\n\nप्रकाशित स्रोत: ${source}\nजिला / क्षेत्र: ${district}\n\nमहत्वपूर्ण सूचना: यह अपडेट स्वचालित फीड स्कैनर से Pending समीक्षा के लिए लाया गया है। प्रकाशित करने से पहले आधिकारिक अधिसूचना से सभी विवरण सत्यापित करें।`,
           official_url: link,
           source_name: source,
           source_url: link,
@@ -255,12 +344,15 @@ async function fetchAndSync() {
       }
     } catch (err) {
       feedErrors++;
-      errorMessages.push(`${feed.source_name}:${err.message}`);
+      errorMessages.push(`${feed.source_name}: ${err.message}`);
       console.error(`Failed feed ${feed.board}:`, err.message);
     }
   }
 
-  console.log(`Found ${newJobs.length} new pending jobs, updated${updatedJobsCount}, skipped ${duplicatesSkipped} duplicates.`);  if (newJobs.length > 0) { const response = await fetch(`${SUPABASE_URL}/rest/v1/jobs`, {
+  console.log(`Found ${newJobs.length} new pending jobs, updated ${updatedJobsCount}, skipped ${duplicatesSkipped} duplicates.`);
+
+  if (newJobs.length > 0) {
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/jobs`, {
       method: "POST",
       headers: sbHeaders,
       body: JSON.stringify(newJobs)
@@ -298,4 +390,3 @@ async function fetchAndSync() {
 }
 
 fetchAndSync();
-        
