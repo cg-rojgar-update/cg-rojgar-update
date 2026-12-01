@@ -390,3 +390,75 @@ async function fetchAndSync() {
 }
 
 fetchAndSync();
+const TG_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
+const TG_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
+const SITE_URL = "https://cg-rojgar-update.github.io/cg-rojgar-update/";
+
+function formatTelegramCaption(job) {
+  const postLink = `${SITE_URL}#job=${encodeURIComponent(String(job.id))}`;
+  return [
+    `📢 *CG ROJGAR UPDATE*`,
+    ``,
+    `*${job.title}*`,
+    `🏢 *Vibhag / Sanstha:* ${job.department || "Not Available"}`,
+    `📍 *Zila / Kshetra:* ${job.district || "All Chhattisgarh"}`,
+    `🎓 *Yogyata:* ${job.qualification || "Not Available"}`,
+    `👥 *Kul Pad:* ${job.posts || "Not Available"}`,
+    `📅 *Antim Tithi:* ${job.last_date || "Not Available"}`,
+    ``,
+    `🔗 *Poori Jankari:* ${postLink}`,
+    ...(job.official_url && /^https?:\/\//i.test(job.official_url)
+      ? [`🌐 *Official Link:* ${job.official_url}`]
+      : []),
+    ``,
+    `_Apply karne se pehle official notification zaroor verify karein._`
+  ].join("\n");
+}
+
+async function sendPublishedJobsToTelegram() {
+  if (!TG_BOT_TOKEN || !TG_CHAT_ID) {
+    console.log("TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID missing; skipping Telegram send.");
+    return;
+  }
+
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/jobs?select=id,slug,title,department,district,qualification,posts,last_date,official_url,status,details&status=eq.published&order=created_at.desc&limit=25`,
+    { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } }
+  );
+  if (!res.ok) {
+    console.error("Failed to load published jobs for Telegram:", res.status);
+    return;
+  }
+
+  const publishedRows = await res.json();
+  for (const job of publishedRows) {
+    if (!job || job.slug === "site-master-config" || job.slug === "config-channel-links" || job.slug === "quiz-auto-bank") {
+      continue;
+    }
+    const detailsStr = String(job.details || "");
+    if (detailsStr.includes("[TG_SENT]")) continue;
+
+    const tgRes = await fetch(`https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: TG_CHAT_ID,
+        text: formatTelegramCaption(job),
+        parse_mode: "Markdown",
+        disable_web_page_preview: false
+      })
+    });
+
+    if (tgRes.ok) {
+      const nextDetails = detailsStr ? `${detailsStr}\n[TG_SENT]` : "[TG_SENT]";
+      await fetch(`${SUPABASE_URL}/rest/v1/jobs?id=eq.${encodeURIComponent(job.id)}`, {
+        method: "PATCH",
+        headers: sbHeaders,
+        body: JSON.stringify({ details: nextDetails })
+      });
+      console.log(`Sent to Telegram: ${job.title}`);
+    } else {
+      console.error(`Telegram send failed for ${job.title}:`, await tgRes.text());
+    }
+  }
+}
