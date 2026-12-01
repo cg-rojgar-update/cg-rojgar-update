@@ -213,7 +213,6 @@ function formatTelegramCaption(job) {
   ].join("\n");
 }
 
-
 async function sendPublishedJobsToTelegram() {
   if (!TG_BOT_TOKEN || !TG_CHAT_ID) {
     console.log("TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID missing; skipping Telegram send.");
@@ -221,7 +220,7 @@ async function sendPublishedJobsToTelegram() {
   }
 
   const res = await fetch(
-    `${SUPABASE_URL}/rest/v1/jobs?select=id,slug,title,department,district,qualification,posts,last_date,official_url,status,details&status=eq.published&order=created_at.desc&limit=25`,
+    `${SUPABASE_URL}/rest/v1/jobs?select=id,slug,title,status,details&status=eq.published&order=created_at.desc&limit=25`,
     { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } }
   );
   if (!res.ok) {
@@ -230,6 +229,8 @@ async function sendPublishedJobsToTelegram() {
   }
 
   const publishedRows = await res.json();
+  let sentCount = 0;
+
   for (const job of publishedRows) {
     if (!job || job.slug === "site-master-config" || job.slug === "config-channel-links" || job.slug === "quiz-auto-bank") {
       continue;
@@ -243,23 +244,26 @@ async function sendPublishedJobsToTelegram() {
       body: JSON.stringify({
         chat_id: TG_CHAT_ID,
         text: formatTelegramCaption(job),
-        parse_mode: "Markdown",
         disable_web_page_preview: false
       })
     });
 
-    if (tgRes.ok) {
+    const tgData = await tgRes.json().catch(() => ({}));
+    if (tgRes.ok && tgData.ok) {
       const nextDetails = detailsStr ? `${detailsStr}\n[TG_SENT]` : "[TG_SENT]";
       await fetch(`${SUPABASE_URL}/rest/v1/jobs?id=eq.${encodeURIComponent(job.id)}`, {
         method: "PATCH",
         headers: sbHeaders,
         body: JSON.stringify({ details: nextDetails })
       });
+      sentCount++;
       console.log(`Sent to Telegram: ${job.title}`);
     } else {
-      console.error(`Telegram send failed for ${job.title}:`, await tgRes.text());
+      console.error(`Telegram send failed for ${job.title}:`, JSON.stringify(tgData));
     }
   }
+
+  console.log(`Telegram summary: ${sentCount} new message(s) sent.`);
 }
 
 async function fetchAndSync() {
@@ -458,3 +462,4 @@ async function fetchAndSync() {
 }
 
 fetchAndSync();
+    
