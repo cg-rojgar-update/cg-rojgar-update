@@ -200,7 +200,6 @@ async function writeScannerLog(payload) {
 }
 
 function formatTelegramCaption(job) {
-function formatTelegramCaption(job) {
   const postLink = `${SITE_URL}#job=${encodeURIComponent(String(job.id))}`;
   return [
     `📢 CG ROJGAR UPDATE`,
@@ -213,6 +212,7 @@ function formatTelegramCaption(job) {
     `Apply karne se pehle official notification zaroor verify karein.`
   ].join("\n");
 }
+
 
 async function sendPublishedJobsToTelegram() {
   if (!TG_BOT_TOKEN || !TG_CHAT_ID) {
