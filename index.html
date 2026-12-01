@@ -2423,5 +2423,44 @@
 
     document.addEventListener("keydown", e => { if (e.key === "Escape") { closeJobModal(); closeSocialModal(); } });
   </script>
+  <!-- COVERAGE & HR QUICK HELPER ADD-ON -->
+<script>
+(function () {
+  window.addEventListener("DOMContentLoaded", () => {
+    const qBar = document.querySelector(".home-qfilter-btn")?.parentElement;
+    if (qBar && !document.getElementById("qfilter-psu-mela")) {
+      const btn = document.createElement("button");
+      btn.id = "qfilter-psu-mela";
+      btn.type = "button";
+      btn.className = "home-qfilter-btn bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-2 rounded-xl transition";
+      btn.textContent = "PSU / Mela";
+      btn.onclick = () => {
+        if (typeof syncSearchInputs === "function") {
+          syncSearchInputs("mela");
+        }
+      };
+      qBar.appendChild(btn);
+    }
+
+    const hrForm = document.getElementById("hrPostForm");
+    if (hrForm && !document.getElementById("hrWalkInHelperBtn")) {
+      const helperRow = document.createElement("div");
+      helperRow.className = "flex items-center justify-between gap-2 pb-1 text-[11px] text-slate-500";
+      helperRow.innerHTML = `
+        <span>Local / Walk-In / District job?</span>
+        <button type="button" id="hrWalkInHelperBtn" class="text-saffron-700 font-extrabold underline">Walk-In Format Fill</button>
+      `;
+      hrForm.prepend(helperRow);
+
+      document.getElementById("hrWalkInHelperBtn")?.addEventListener("click", () => {
+        const lastInp = document.getElementById("hrLastDateInput");
+        if (lastInp && !lastInp.value.trim()) {
+          lastInp.value = "Walk-In Interview (Official Notice / HR Verify)";
+        }
+      });
+    }
+  });
+})();
+</script>
 </body>
 </html>
