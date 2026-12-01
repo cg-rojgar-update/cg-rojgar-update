@@ -200,23 +200,17 @@ async function writeScannerLog(payload) {
 }
 
 function formatTelegramCaption(job) {
+function formatTelegramCaption(job) {
   const postLink = `${SITE_URL}#job=${encodeURIComponent(String(job.id))}`;
   return [
-    `📢 *CG ROJGAR UPDATE*`,
+    `📢 CG ROJGAR UPDATE`,
     ``,
-    `*${job.title}*`,
-    `🏢 *Vibhag / Sanstha:* ${job.department || "Not Available"}`,
-    `📍 *Zila / Kshetra:* ${job.district || "All Chhattisgarh"}`,
-    `🎓 *Yogyata:* ${job.qualification || "Not Available"}`,
-    `👥 *Kul Pad:* ${job.posts || "Not Available"}`,
-    `📅 *Antim Tithi:* ${job.last_date || "Not Available"}`,
+    `${job.title}`,
     ``,
-    `🔗 *Poori Jankari:* ${postLink}`,
-    ...(job.official_url && /^https?:\/\//i.test(job.official_url)
-      ? [`🌐 *Official Link:* ${job.official_url}`]
-      : []),
     ``,
-    `_Apply karne se pehle official notification zaroor verify karein._`
+    `🔗 Poori Jankari: ${postLink}`,
+    ``,
+    `Apply karne se pehle official notification zaroor verify karein.`
   ].join("\n");
 }
 
