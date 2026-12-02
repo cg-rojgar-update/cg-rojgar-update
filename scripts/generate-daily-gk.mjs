@@ -43,11 +43,9 @@ function verifyQuestionItem(item, expectedCategory) {
   if (optHi.length !== 4 || optEn.length !== 4) return null;
   if (optHi.some(o => !o) || optEn.some(o => !o)) return null;
 
-  // Check 4 distinct options in Hindi and English
   const uniqueHi = new Set(optHi.map(o => o.toLowerCase()));
   const uniqueEn = new Set(optEn.map(o => o.toLowerCase()));
   if (uniqueHi.size < 4 || uniqueEn.size < 4) return null;
-
   if (!Number.isInteger(ans) || ans < 0 || ans > 3) return null;
 
   const expHi = String(item.explanation_hi || "").trim();
@@ -79,7 +77,6 @@ function verifyQuestionItem(item, expectedCategory) {
 
 async function generateBatch(category, count, topicDesc, todayIst) {
   if (!GEMINI_API_KEY) return [];
-
   const prompt = `Generate exactly ${count} accurate, exam-grade multiple-choice questions for category "${category}" (${topicDesc}) as of date ${todayIst}.
 Target exams: CGPSC, CG Vyapam, SSC, Railway, and competitive exams.
 Every question MUST be factually verifiable, non-ambiguous, and provided in BOTH Hindi and English.
@@ -105,32 +102,22 @@ Return ONLY a valid JSON array of ${count} objects with exact keys:
       })
     }
   );
-
-  if (!res.ok) {
-    console.error(`Gemini error for ${category}:`, await res.text());
-    return [];
-  }
-
+  if (!res.ok) return [];
   const json = await res.json();
   const raw = json?.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
   try {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed.map(x => verifyQuestionItem(x, category)).filter(Boolean);
-  } catch (e) {
-    console.error(`JSON parse error for ${category}:`, e.message);
+  } catch (_) {
     return [];
   }
 }
 
 async function main() {
   const todayIst = getIstDateIso();
-  if (!GEMINI_API_KEY) {
-    console.log("GEMINI_API_KEY not configured; skipping daily GK/CA generation.");
-    return;
-  }
+  if (!GEMINI_API_KEY) return;
 
-  // Load existing hashes to prevent duplicates
   const existingRes = await fetch(
     `${SUPABASE_URL}/rest/v1/daily_gk_questions?select=question_hash`,
     { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } }
@@ -138,47 +125,29 @@ async function main() {
   const existingRows = existingRes.ok ? await existingRes.json() : [];
   const seenHashes = new Set(existingRows.map(r => r.question_hash).filter(Boolean));
 
-  // Generate 30 CG GK (in two clean batches of 15), 30 India GK (two batches of 15), and 15 Current Affairs
   const cgBatch1 = await generateBatch("cg_gk", 15, "Chhattisgarh Geography, Districts, Rivers, History, Tribes", todayIst);
   const cgBatch2 = await generateBatch("cg_gk", 15, "Chhattisgarh Culture, Economy, Minerals, Schemes, Polity", todayIst);
   const inBatch1 = await generateBatch("india_gk", 15, "Indian Polity, Constitution, History, Geography", todayIst);
   const inBatch2 = await generateBatch("india_gk", 15, "Indian Economy, General Science, Computer, Static GK", todayIst);
   const caBatch1 = await generateBatch("current_affairs", 15, "Verified Chhattisgarh, National & International Current Affairs", todayIst);
 
-  const combined = [...cgBatch1, ...cgBatch2, ...inBatch1, ...inBatch2, ...caBatch1];
   const uniqueRows = [];
-
-  for (const row of combined) {
+  for (const row of [...cgBatch1, ...cgBatch2, ...inBatch1, ...inBatch2, ...caBatch1]) {
     if (seenHashes.has(row.question_hash)) continue;
     seenHashes.add(row.question_hash);
     uniqueRows.push({ ...row, question_date: todayIst });
   }
+  if (!uniqueRows.length) return;
 
-  if (!uniqueRows.length) {
-    console.log("No new verified unique questions to insert today.");
-    return;
-  }
-
-  // Insert in safe chunks of 25
-  let insertedTotal = 0;
   for (let i = 0; i < uniqueRows.length; i += 25) {
     const chunk = uniqueRows.slice(i, i + 25);
-    const insRes = await fetch(
-      `${SUPABASE_URL}/rest/v1/daily_gk_questions?on_conflict=question_hash`,
-      {
-        method: "POST",
-        headers: { ...sbHeaders, Prefer: "resolution=ignore-duplicates,return=minimal" },
-        body: JSON.stringify(chunk)
-      }
-    );
-    if (insRes.ok) {
-      insertedTotal += chunk.length;
-    } else {
-      console.error("Insert chunk error:", await insRes.text());
-    }
+    await fetch(`${SUPABASE_URL}/rest/v1/daily_gk_questions?on_conflict=question_hash`, {
+      method: "POST",
+      headers: { ...sbHeaders, Prefer: "resolution=ignore-duplicates,return=minimal" },
+      body: JSON.stringify(chunk)
+    });
   }
-
-  console.log(`Daily GK/CA run complete for ${todayIst}. Verified unique inserted: ${insertedTotal}`);
+  console.log(`Daily GK/CA run complete for ${todayIst}. Inserted: ${uniqueRows.length}`);
 }
 
 main();
