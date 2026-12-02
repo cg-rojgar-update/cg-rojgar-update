@@ -9,7 +9,7 @@ if (!SUPABASE_URL || !SERVICE_KEY) {
   process.exit(1);
 }
 
-const FEEDS = [
+const DEFAULT_FEEDS = [
   {
     url: "https://news.google.com/rss/search?q=(PRSU+OR+CSVTU+OR+%22Atal+Bihari+Vajpayee+University%22+OR+%22Hemchand+Yadav+University%22+OR+%22Sant+Gahira+Guru%22+OR+%22Shaheed+Mahendra+Karma%22+OR+PSSOU)+(result+OR+%22exam+form%22+OR+%22time+table%22+OR+%22admit+card%22)+when:10d&hl=en-IN&gl=IN&ceid=IN:en",
     board: "admit_result",
@@ -76,7 +76,14 @@ const CG_DISTRICTS = [
   "Sukma", "Bijapur", "Narayanpur", "Sakti", "Sarangarh", "Khairagarh", "Manendragarh"
 ];
 
-const CG_KEYWORDS = /chhattisgarh|cgpsc|vyapam|raipur|bilaspur|durg|bhilai|korba|raigarh|bastar|jagdalpur|rajnandgaon|surguja|ambikapur|janjgir|mahasamund|dhamtari|kanker|kabirdham|kawardha|balod|bemetara|gariaband|mungeli|surajpur|balrampur|jashpur|koriya|kondagaon|dantewada|sukma|bijapur|narayanpur|sakti|sarangarh|khairagarh|manendragarh/i;
+const CG_KEYWORDS = /chhattisgarh|cgpsc|vyapam|raipur|bilaspur|durg|bhilai|korba|raigarh|bastar|jagdalpur|rajnandgaon|surguja|ambikapur|janjgir|mahasamund|dhamtari|kanker|kabirdham|kawardha|balod|bemetara|gariaband|mungeli|surajpur|balrampur|jashpur|koriya|kondagaon|dantewada|sukma|bijapur|narayanpur|sakti|sarangarh|khairagarh|manendragarh|prsu|csvtu|abvv|sggu|pssou/i;
+
+const sbHeaders = {
+  apikey: SERVICE_KEY,
+  Authorization: `Bearer ${SERVICE_KEY}`,
+  "Content-Type": "application/json",
+  Prefer: "return=representation"
+};
 
 function getIstDateIso() {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -85,10 +92,7 @@ function getIstDateIso() {
     month: "2-digit",
     day: "2-digit"
   }).formatToParts(new Date());
-  const y = parts.find(p => p.type === "year")?.value;
-  const m = parts.find(p => p.type === "month")?.value;
-  const d = parts.find(p => p.type === "day")?.value;
-  return `${y}-${m}-${d}`;
+  return `${parts.find(p => p.type === "year")?.value}-${parts.find(p => p.type === "month")?.value}-${parts.find(p => p.type === "day")?.value}`;
 }
 
 function parseFlexibleDateToIso(raw) {
@@ -104,14 +108,11 @@ function parseFlexibleDateToIso(raw) {
   }
   m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
   if (m) {
-    const day = Number(m[1]);
-    const month = Number(m[2]);
-    const year = Number(m[3]);
+    const day = Number(m[1]), month = Number(m[2]), year = Number(m[3]);
     const dt = new Date(Date.UTC(year, month - 1, day));
     if (dt.getUTCFullYear() === year && dt.getUTCMonth() === month - 1 && dt.getUTCDate() === day) {
       return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
     }
-    return null;
   }
   return null;
 }
@@ -180,12 +181,70 @@ function makeSlug(title) {
   );
 }
 
-const sbHeaders = {
-  apikey: SERVICE_KEY,
-  Authorization: `Bearer ${SERVICE_KEY}`,
-  "Content-Type": "application/json",
-  Prefer: "return=representation"
-};
+async function fetchWithRetry(url, retries = 3, baseDelayMs = 1500) {
+  let lastErr;
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(url, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (compatible; CGRojgarBot/2.0; +https://cg-rojgar-update.github.io/cg-rojgar-update/)",
+          "Accept": "application/rss+xml, application/xml, text/xml, text/html;q=0.9, */*;q=0.8"
+        },
+        signal: AbortSignal.timeout(15000)
+      });
+      if (res.status === 429 || res.status === 503 || res.status >= 500) {
+        lastErr = new Error(`HTTP ${res.status}`);
+        if (attempt < retries) {
+          await new Promise(r => setTimeout(r, baseDelayMs * attempt));
+          continue;
+        }
+      }
+      return res;
+    } catch (err) {
+      lastErr = err;
+      if (attempt < retries) {
+        await new Promise(r => setTimeout(r, baseDelayMs * attempt));
+      }
+    }
+  }
+  throw lastErr || new Error("Fetch failed");
+}
+
+async function loadDbEnabledSources() {
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/job_sources?select=id,name,url,category,district,is_enabled,adapter_key&is_enabled=eq.true`,
+      { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } }
+    );
+    if (!res.ok) return [];
+    const rows = await res.json();
+    const validBoards = new Set(["cg_govt", "samvida", "central", "private", "admit_result"]);
+    return (rows || []).filter(r => r && /^https?:\/\//i.test(r.url || "")).map(r => ({
+      dbSourceId: r.id,
+      url: r.url.trim(),
+      board: validBoards.has(r.category) ? r.category : "cg_govt",
+      district: r.district || "All Chhattisgarh",
+      department: r.name || "Official Source",
+      source_name: r.name || "DB Source",
+      requireCG: r.category !== "central"
+    }));
+  } catch (_) {
+    return [];
+  }
+}
+
+async function updateJobSourceStatus(sourceId, ok, errMsg = null) {
+  if (!sourceId) return;
+  const nowIso = new Date().toISOString();
+  const patch = ok
+    ? { last_checked_at: nowIso, last_success_at: nowIso, last_error: null, consecutive_failures: 0, updated_at: nowIso }
+    : { last_checked_at: nowIso, last_error: String(errMsg || "Fetch failed").slice(0, 500), updated_at: nowIso };
+  await fetch(`${SUPABASE_URL}/rest/v1/job_sources?id=eq.${encodeURIComponent(sourceId)}`, {
+    method: "PATCH",
+    headers: sbHeaders,
+    body: JSON.stringify(patch)
+  }).catch(() => {});
+}
 
 async function writeScannerLog(payload) {
   try {
@@ -206,7 +265,6 @@ function formatTelegramCaption(job) {
     ``,
     `${job.title}`,
     ``,
-    ``,
     `🔗 Poori Jankari: ${postLink}`,
     ``,
     `Apply karne se pehle official notification zaroor verify karein.`
@@ -214,27 +272,17 @@ function formatTelegramCaption(job) {
 }
 
 async function sendPublishedJobsToTelegram() {
-  if (!TG_BOT_TOKEN || !TG_CHAT_ID) {
-    console.log("TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID missing; skipping Telegram send.");
-    return;
-  }
-
+  if (!TG_BOT_TOKEN || !TG_CHAT_ID) return;
   const res = await fetch(
     `${SUPABASE_URL}/rest/v1/jobs?select=id,slug,title,status,details&status=eq.published&order=created_at.desc&limit=25`,
     { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } }
   );
-  if (!res.ok) {
-    console.error("Failed to load published jobs for Telegram:", res.status);
-    return;
-  }
-
+  if (!res.ok) return;
   const publishedRows = await res.json();
   let sentCount = 0;
 
   for (const job of publishedRows) {
-    if (!job || job.slug === "site-master-config" || job.slug === "config-channel-links" || job.slug === "quiz-auto-bank") {
-      continue;
-    }
+    if (!job || job.slug === "site-master-config" || job.slug === "config-channel-links" || job.slug === "quiz-auto-bank") continue;
     const detailsStr = String(job.details || "");
     if (detailsStr.includes("[TG_SENT]")) continue;
 
@@ -247,7 +295,6 @@ async function sendPublishedJobsToTelegram() {
         disable_web_page_preview: false
       })
     });
-
     const tgData = await tgRes.json().catch(() => ({}));
     if (tgRes.ok && tgData.ok) {
       const nextDetails = detailsStr ? `${detailsStr}\n[TG_SENT]` : "[TG_SENT]";
@@ -257,13 +304,44 @@ async function sendPublishedJobsToTelegram() {
         body: JSON.stringify({ details: nextDetails })
       });
       sentCount++;
-      console.log(`Sent to Telegram: ${job.title}`);
-    } else {
-      console.error(`Telegram send failed for ${job.title}:`, JSON.stringify(tgData));
     }
   }
-
   console.log(`Telegram summary: ${sentCount} new message(s) sent.`);
+}
+
+function extractItemsFromResponse(bodyText, feed) {
+  if (/<item>|<entry>/i.test(bodyText)) {
+    const splitter = /<item>/i.test(bodyText) ? "<item>" : "<entry>";
+    return bodyText.split(splitter).slice(1, 14).map(chunk => {
+      const rawTitle = extractTag(chunk, "title");
+      const title = rawTitle.replace(/\s-\s[^-]+$/, "").trim();
+      let link = extractTag(chunk, "link");
+      if (!link) {
+        const hrefM = chunk.match(/<link[^>]*href=["']([^"']+)["']/i);
+        if (hrefM) link = hrefM[1].trim();
+      }
+      const source = extractTag(chunk, "source") || feed.source_name;
+      const pubDate = extractTag(chunk, "pubDate") || extractTag(chunk, "updated");
+      return { title, link, source, pubDate };
+    }).filter(x => x.title && x.link);
+  }
+
+  const results = [];
+  const seen = new Set();
+  const aRegex = /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let m;
+  while ((m = aRegex.exec(bodyText)) !== null) {
+    try {
+      const absUrl = new URL(m[1], feed.url).href;
+      if (!/^https?:\/\//i.test(absUrl) || seen.has(absUrl)) continue;
+      const label = m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      if (label.length < 12) continue;
+      if (!/(recruitment|vacancy|bharti|notification|advt|result|admit|exam|walk-in|interview|विज्ञापन|भर्ती|परिणाम)/i.test(`${label} ${absUrl}`)) continue;
+      seen.add(absUrl);
+      results.push({ title: label.slice(0, 180), link: absUrl, source: feed.source_name, pubDate: "" });
+    } catch (_) {}
+  }
+  return results.slice(0, 12);
 }
 
 async function fetchAndSync() {
@@ -280,23 +358,15 @@ async function fetchAndSync() {
       { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } }
     );
     const allJobs = listRes.ok ? await listRes.json() : [];
-
     for (const row of allJobs) {
-      if (!row || row.slug === "site-master-config" || row.slug === "config-channel-links" || row.slug === "quiz-auto-bank") {
-        continue;
-      }
+      if (!row || row.slug === "site-master-config" || row.slug === "config-channel-links" || row.slug === "quiz-auto-bank") continue;
       const parsedDate = parseFlexibleDateToIso(String(row.last_date || ""));
       if (!parsedDate) continue;
-
       if (parsedDate < todayIst && !row.is_expired) {
         const patchRes = await fetch(`${SUPABASE_URL}/rest/v1/jobs?id=eq.${encodeURIComponent(row.id)}`, {
           method: "PATCH",
           headers: sbHeaders,
-          body: JSON.stringify({
-            is_expired: true,
-            expired_at: nowIso,
-            updated_at: nowIso
-          })
+          body: JSON.stringify({ is_expired: true, expired_at: nowIso, updated_at: nowIso })
         });
         if (patchRes.ok) updatedJobsCount++;
       }
@@ -327,24 +397,23 @@ async function fetchAndSync() {
     }
   }
 
+  const dbSources = await loadDbEnabledSources();
+  const activeFeeds = [...dbSources, ...DEFAULT_FEEDS];
   const newJobs = [];
   const defaultLastDate = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
 
-  for (const feed of FEEDS) {
+  for (const feed of activeFeeds) {
     try {
-      const res = await fetch(feed.url, { headers: { "User-Agent": "Mozilla/5.0" } });
+      const res = await fetchWithRetry(feed.url, 3, 1500);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const xml = await res.text();
-      const items = xml.split("<item>").slice(1, 12);
+      const bodyText = await res.text();
+      const items = extractItemsFromResponse(bodyText, feed);
+      await updateJobSourceStatus(feed.dbSourceId, true, null);
 
       for (const item of items) {
-        const rawTitle = extractTag(item, "title");
-        const title = rawTitle.replace(/\s-\s[^-]+$/, "").trim();
-        const link = extractTag(item, "link");
-        const source = extractTag(item, "source") || feed.source_name;
-
+        const { title, link, source, pubDate } = item;
         if (!title || !link) continue;
-        if (feed.requireCG && !CG_KEYWORDS.test(title)) continue;
+        if (feed.requireCG && !feed.dbSourceId && !CG_KEYWORDS.test(title)) continue;
 
         const notifNo = extractNotificationNo(title);
         const normKey = normalizeTitleKey(title, feed.department);
@@ -355,17 +424,12 @@ async function fetchAndSync() {
           byNormKey.get(normKey);
 
         if (matchedExisting) {
-          const parsedItemDate = parseFlexibleDateToIso(extractTag(item, "pubDate")) || null;
+          const parsedItemDate = parseFlexibleDateToIso(pubDate) || null;
           if (parsedItemDate && parsedItemDate >= todayIst && (!matchedExisting.last_date || matchedExisting.last_date < parsedItemDate)) {
             await fetch(`${SUPABASE_URL}/rest/v1/jobs?id=eq.${encodeURIComponent(matchedExisting.id)}`, {
               method: "PATCH",
               headers: sbHeaders,
-              body: JSON.stringify({
-                last_date: parsedItemDate,
-                is_expired: false,
-                expired_at: null,
-                updated_at: nowIso
-              })
+              body: JSON.stringify({ last_date: parsedItemDate, is_expired: false, expired_at: null, updated_at: nowIso })
             });
             updatedJobsCount++;
           } else {
@@ -396,7 +460,7 @@ async function fetchAndSync() {
           age_limit: "Not Available",
           application_fee: "Not Available",
           exam_date: "Not Available",
-          notification_pdf_url: null,
+          notification_pdf_url: /\.pdf(\?|$)/i.test(link) ? link : null,
           required_documents: "Not Available",
           selection_process: "Not Available",
           application_start: todayIst,
@@ -415,51 +479,44 @@ async function fetchAndSync() {
     } catch (err) {
       feedErrors++;
       errorMessages.push(`${feed.source_name}: ${err.message}`);
-      console.error(`Failed feed ${feed.board}:`, err.message);
+      await updateJobSourceStatus(feed.dbSourceId, false, err.message);
+      console.error(`Failed feed ${feed.source_name}:`, err.message);
     }
   }
 
-  console.log(`Found ${newJobs.length} new pending jobs, updated ${updatedJobsCount}, skipped ${duplicatesSkipped} duplicates.`);
-
-  if (newJobs.length > 0) {
+  let insertedCount = 0;
+  const rowErrors = [];
+  for (const job of newJobs) {
     const response = await fetch(`${SUPABASE_URL}/rest/v1/jobs`, {
       method: "POST",
       headers: sbHeaders,
-      body: JSON.stringify(newJobs)
+      body: JSON.stringify([job])
     });
-
-    if (!response.ok) {
+    if (response.ok) {
+      insertedCount++;
+    } else {
       const errText = await response.text();
-      await writeScannerLog({
-        run_source: "github_action",
-        status: "failed",
-        sources_checked: FEEDS.length,
-        new_pending_count: 0,
-        updated_jobs_count: updatedJobsCount,
-        duplicates_skipped: duplicatesSkipped,
-        error_message: `Supabase Insert Error: ${errText}`,
-        details: { feedErrors, errorMessages }
-      });
-      console.error("Supabase Insert Error:", errText);
-      process.exit(1);
+      if (/23505|duplicate key/i.test(errText)) {
+        duplicatesSkipped++;
+      } else {
+        rowErrors.push(errText.slice(0, 180));
+      }
     }
   }
 
   await writeScannerLog({
     run_source: "github_action",
-    status: feedErrors === 0 ? "success" : (newJobs.length > 0 ? "partial" : "failed"),
-    sources_checked: FEEDS.length,
-    new_pending_count: newJobs.length,
+    status: (feedErrors === 0 && rowErrors.length === 0) ? "success" : (insertedCount > 0 ? "partial" : "failed"),
+    sources_checked: activeFeeds.length,
+    new_pending_count: insertedCount,
     updated_jobs_count: updatedJobsCount,
     duplicates_skipped: duplicatesSkipped,
-    error_message: errorMessages.length ? errorMessages.join(" | ").slice(0, 1000) : null,
-    details: { todayIst, feedErrors, errorMessages }
+    error_message: [...errorMessages, ...rowErrors].length ? [...errorMessages, ...rowErrors].join(" | ").slice(0, 1000) : null,
+    details: { todayIst, dbSourcesCount: dbSources.length, feedErrors, rowErrorsCount: rowErrors.length }
   });
 
   await sendPublishedJobsToTelegram();
-
-  console.log(`Sync complete! Added ${newJobs.length} pending jobs.`);
+  console.log(`Sync complete! Added ${insertedCount} pending jobs, updated ${updatedJobsCount}, skipped ${duplicatesSkipped}.`);
 }
 
 fetchAndSync();
-    
