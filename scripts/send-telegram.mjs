@@ -3,8 +3,10 @@ const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const TG_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const TG_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-const SITE_URL = "https://cg-rojgar-update.github.io/cg-rojgar-update/";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+
+// Sahi website URL (purana /cg-rojgar-update/ hata diya gaya hai)
+const SITE_URL = process.env.SITE_BASE_URL || "https://jijucg-rojgar-update.github.io/";
 const MAX_POSTS_PER_RUN = 5;
 
 if (!SUPABASE_URL || !SERVICE_KEY || !TG_BOT_TOKEN || !TG_CHAT_ID || !GEMINI_API_KEY) {
@@ -13,6 +15,10 @@ if (!SUPABASE_URL || !SERVICE_KEY || !TG_BOT_TOKEN || !TG_CHAT_ID || !GEMINI_API
 }
 
 const auth = { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` };
+
+// Doosre rajyon ki local bharti ko Telegram par post hone se rokne ke liye
+const OTHER_STATES_REGEX =
+  /\b(uttar pradesh|uppsc|upsssc|upessc|up police|up tet|bihar|bpsc|bssc|btsc|madhya pradesh|mppsc|mponline|mpesb|vyapam mp|rajasthan|rpsc|rsmssb|haryana|hssc|hpsc|maharashtra|mpsc|gujarat|gpsc|odisha|ossc|opsc|jharkhand|jssc|jpsc|west bengal|wbpsc|punjab|psssb|ppsc|tamil nadu|tnpsc|karnataka|kpsc|kerala|telangana|tspsc|andhra|appsc|assam|apsc|ukpsc|uksssc|hppsc)\b/i;
 
 const TYPES = {
   job: { head: "📢 नई भर्ती", focus: "भर्ती: पद, विभाग, योग्यता, आयु, वेतन, अंतिम तिथि, आवेदन की तैयारी और दस्तावेज़" },
@@ -62,7 +68,6 @@ function jobFacts(job) {
 
 const wordCount = (s) => s.trim().split(/\s+/).length;
 
-// AI ne koi nayi sankhya (date, fee, post) to nahi bana di.
 function inventedNumbers(text, facts) {
   const norm = (s) => (s.replace(/[०-९]/g, (d) => "०१२३४५६७८९".indexOf(d)).replace(/(\d),(?=\d)/g, "$1").match(/\d+/g) || []).map(Number);
   const known = new Set(norm(facts));
@@ -112,13 +117,23 @@ async function run() {
 
   let sent = 0, failed = 0;
   const offset = Math.floor(Math.random() * STYLES.length);
+  const cleanBaseUrl = SITE_URL.endsWith("/") ? SITE_URL : `${SITE_URL}/`;
+
   for (const [i, job] of queue.entries()) {
     try {
+      // Agar database mein galti se kisi doosre state ki job aa gayi ho toh skip karein
+      if (OTHER_STATES_REGEX.test(String(job.title || ""))) {
+        console.log(`Skipped non-CG/Central job: ${job.title}`);
+        continue;
+      }
+
       const type = detectType(job);
       const caption = await writeCaption(job, type, STYLES[(offset + i) % STYLES.length]);
       if (!caption) throw new Error("Sahi caption nahi bana; agle run mein dobara koshish hogi.");
-      const link = `${SITE_URL}#job=${encodeURIComponent(String(job.id))}`;
+
+      const link = `${cleanBaseUrl}#job=${encodeURIComponent(String(job.id))}`;
       const text = `${TYPES[type].head}\n${job.title}\n\n${caption}\n\n🔗 पूरी जानकारी: ${link}\n\nआधिकारिक सूचना ज़रूर जाँचें।`.slice(0, 4096);
+
       const tg = await fetch(`https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -126,6 +141,7 @@ async function run() {
       });
       const tgData = await tg.json().catch(() => ({}));
       if (!tg.ok || !tgData.ok) throw new Error(`Telegram: ${JSON.stringify(tgData)}`);
+
       const details = job.details ? `${job.details}\n[TG_SENT]` : "[TG_SENT]";
       const patch = await fetch(`${SUPABASE_URL}/rest/v1/jobs?id=eq.${encodeURIComponent(job.id)}`, {
         method: "PATCH", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ details })
