@@ -1,7 +1,7 @@
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
 // Direct live karne ke liye "true" rakhein
 const AUTO_PUBLISH_GK = process.env.AUTO_PUBLISH_GK !== "false";
@@ -29,7 +29,7 @@ function getIstDate() {
 }
 
 async function askGeminiJson(prompt) {
-  const modelsToTry = [GEMINI_MODEL, "gemini-2.5-flash", "gemini-2.0-flash"];
+  const modelsToTry = [GEMINI_MODEL, "gemini-3.5-flash-lite", "gemini-3.8-flash"];
   let lastErr = "";
 
   for (const modelName of [...new Set(modelsToTry)]) {
@@ -75,7 +75,7 @@ async function askGeminiJson(prompt) {
   const data = await res.json();
   const raw = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "[]";
   const cleaned = raw.replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim();
-  return JSON.parse(cleaned);
+    throw new Error(`All Gemini models failed. Last error: ${lastErr}`);
 }
 
 async function getExistingQuestionsSet() {
