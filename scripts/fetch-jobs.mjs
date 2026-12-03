@@ -1,22 +1,23 @@
-import { createClient } from "@supabase/supabase-js";
-
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_KEY =
   process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
 
 if (!SUPABASE_URL || !SUPABASE_KEY) {
-  console.error(
-    "❌ Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY / SUPABASE_ANON_KEY in environment."
-  );
+  console.error("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY / SUPABASE_ANON_KEY.");
   process.exit(1);
 }
-
-const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const FETCH_TIMEOUT_MS = Number(process.env.FETCH_TIMEOUT_MS || 12000);
 const DEFAULT_USER_AGENT =
   process.env.SCANNER_USER_AGENT ||
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+
+const sbHeaders = {
+  apikey: SUPABASE_KEY,
+  Authorization: `Bearer ${SUPABASE_KEY}`,
+  "Content-Type": "application/json",
+  Prefer: "return=representation",
+};
 
 function cleanText(html = "") {
   return html
@@ -37,6 +38,43 @@ function resolveUrl(baseUrl, href) {
   }
 }
 
+function makeSlug(title = "") {
+  const base = String(title)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+  return `${base || "cg-rojgar-update"}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function detectPostType(text = "", fallback = "job") {
+  const t = text.toLowerCase();
+  if (/answer\s*key|model\s*answer|उत्तर\s*कुंजी|दावा\s*आपत्ति/.test(t)) return "answer_key";
+  if (/admit\s*card|hall\s*ticket|call\s*letter|प्रवेश\s*पत्र/.test(t)) return "admit_card";
+  if (/result|merit\s*list|selection\s*list|score\s*card|परिणाम|चयन\s*सूची/.test(t)) return "result";
+  if (/syllabus|exam\s*pattern|पाठ्यक्रम/.test(t)) return "syllabus";
+  return fallback || "job";
+}
+
+function selectWritingStyle(postType) {
+  const map = {
+    job: "detailed_professional",
+    result: "exam_oriented_informative",
+    admit_card: "step_by_step_guide",
+    answer_key: "question_answer",
+    syllabus: "simple_hindi_explainer",
+  };
+  return map[postType] || "detailed_professional";
+}
+
+function normalizeBoard(rawBoard = "", postType = "job") {
+  if (["result", "admit_card", "answer_key"].includes(postType)) return "admit_result";
+  const b = String(rawBoard || "").trim().toLowerCase();
+  if (["cg_govt", "samvida", "central", "private", "admit_result"].includes(b)) return b;
+  if (b === "admitresult") return "admit_result";
+  return "cg_govt";
+}
+
 function extractCandidateLinks(html, baseUrl) {
   const results = [];
   const seen = new Set();
@@ -46,18 +84,14 @@ function extractCandidateLinks(html, baseUrl) {
   while ((match = anchorRegex.exec(html)) !== null) {
     const rawHref = match[1]?.trim();
     const rawLabel = cleanText(match[2] || "");
-
-    if (!rawHref || rawHref.startsWith("javascript:") || rawHref.startsWith("#")) {
-      continue;
-    }
+    if (!rawHref || rawHref.startsWith("javascript:") || rawHref.startsWith("#")) continue;
 
     const fullUrl = resolveUrl(baseUrl, rawHref);
     if (!fullUrl || seen.has(fullUrl)) continue;
 
-    // भर्ती / नोटिफिकेशन / एडमिट कार्ड / रिजल्ट / सिलेबस से जुड़े संभावित लिंक छांटना
     const combined = `${rawLabel} ${fullUrl}`.toLowerCase();
     const looksRelevant =
-      /recruit|vacancy|bharti|job|notification|admit|result|syllabus|answer|tender|exam|samvida|rojgar|pdf/.test(
+      /recruit|vacancy|bharti|job|notification|admit|result|syllabus|answer|exam|samvida|rojgar|pdf/.test(
         combined
       );
 
@@ -70,7 +104,6 @@ function extractCandidateLinks(html, baseUrl) {
       });
     }
   }
-
   return results.slice(0, 25);
 }
 
@@ -85,112 +118,123 @@ async function fetchWithDiagnostics(url) {
       redirect: "follow",
       headers: {
         "User-Agent": DEFAULT_USER_AGENT,
-        Accept:
-          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "hi-IN,hi;q=0.9,en-US;q=0.8,en;q=0.7",
       },
     });
-
     const bodyText = await response.text();
     return {
       ok: response.ok,
-      status: response.status,
-      statusText: response.statusText,
       bodyText,
-      error: response.ok
-        ? null
-        : `HTTP ${response.status} ${response.statusText}`,
+      error: response.ok ? null : `HTTP ${response.status} ${response.statusText}`,
     };
   } catch (err) {
     const isTimeout = err?.name === "AbortError";
     const causeCode = err?.cause?.code ? ` (${err.cause.code})` : "";
     return {
       ok: false,
-      status: null,
-      statusText: "",
       bodyText: "",
-      error: isTimeout
-        ? `Timeout after ${FETCH_TIMEOUT_MS}ms`
-        : `${err?.message || "Fetch error"}${causeCode}`,
+      error: isTimeout ? `Timeout after ${FETCH_TIMEOUT_MS}ms` : `${err?.message || "Fetch error"}${causeCode}`,
     };
   } finally {
     clearTimeout(timer);
   }
 }
 
-async function getExistingUrlSet() {
-  const existing = new Set();
-  const { data, error } = await supabase
-    .from("jobs")
-    .select("source_url, apply_url")
-    .limit(5000);
-
-  if (error) {
-    console.warn("⚠️ Could not prefetch existing jobs for duplicate check:", error.message);
-    return existing;
+async function sbSelect(table, query = "") {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}${query}`, {
+    headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+  });
+  if (!res.ok) {
+    const txt = await res.text();
+    throw new Error(`Supabase GET ${table} failed (${res.status}): ${txt.slice(0, 200)}`);
   }
+  return res.json();
+}
 
-  for (const row of data || []) {
-    if (row.source_url) existing.add(String(row.source_url).trim());
-    if (row.apply_url) existing.add(String(row.apply_url).trim());
+async function getExistingSets() {
+  const existingUrls = new Set();
+  const existingTitles = new Set();
+  try {
+    const data = await sbSelect(
+      "jobs",
+      "?select=title,source_url,official_url,notification_pdf_url&limit=5000"
+    );
+    for (const row of data || []) {
+      if (row.source_url) existingUrls.add(String(row.source_url).trim());
+      if (row.official_url) existingUrls.add(String(row.official_url).trim());
+      if (row.notification_pdf_url) existingUrls.add(String(row.notification_pdf_url).trim());
+      if (row.title) existingTitles.add(String(row.title).toLowerCase().replace(/\s+/g, " ").trim());
+    }
+  } catch (err) {
+    console.warn("⚠️ Prefetch existing jobs warning:", err.message);
   }
-  return existing;
+  return { existingUrls, existingTitles };
+}
+
+async function insertJobSafe(record) {
+  const payload = { ...record };
+  for (let i = 0; i < 6; i++) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/jobs`, {
+      method: "POST",
+      headers: sbHeaders,
+      body: JSON.stringify([payload]),
+    });
+    if (res.ok) return { ok: true };
+    const errText = await res.text();
+    if (errText.includes("23505") || /duplicate key/i.test(errText)) {
+      return { ok: false, duplicate: true };
+    }
+    const colMatch = errText.match(/column "([^"]+)"/i) || errText.match(/'([^']+)' column/i);
+    if (colMatch && colMatch[1] && colMatch[1] in payload) {
+      delete payload[colMatch[1]];
+      continue;
+    }
+    return { ok: false, duplicate: false, error: errText.slice(0, 220) };
+  }
+  return { ok: false, duplicate: false, error: "Insert retry exhausted" };
 }
 
 async function writeScannerLog(summary) {
-  // यदि scanner_logs टेबल मौजूद है तो सुरक्षित रूप से लॉग जोड़ें; fail होने पर स्क्रिप्ट न रोकें
   const payload = {
+    run_source: "auto_job_scanner",
+    ran_at: new Date().toISOString(),
     status: summary.errors.length === 0 ? "success" : "partial_or_failed",
-    new_pending: summary.newPending,
-    updated_count: 0,
+    sources_checked: summary.enabledCount,
+    new_pending_count: summary.newPending,
+    updated_jobs_count: 0,
     duplicates_skipped: summary.duplicatesSkipped,
-    enabled_sources: summary.enabledCount,
-    total_sources: summary.totalCount,
     error_message: summary.errors.length > 0 ? summary.errors.join(" | ").slice(0, 1500) : null,
-    created_at: new Date().toISOString(),
   };
-
-  const { error } = await supabase.from("scanner_logs").insert(payload);
-  if (error) {
-    console.log("ℹ️ Scanner log table note:", error.message);
-  }
+  await fetch(`${SUPABASE_URL}/rest/v1/scanner_logs`, {
+    method: "POST",
+    headers: sbHeaders,
+    body: JSON.stringify([payload]),
+  }).catch(() => {});
 }
 
 async function runScanner() {
   console.log("🚀 Starting CG Rojgar Update Job Scanner...");
 
-  const { data: sources, error: sourcesError } = await supabase
-    .from("job_sources")
-    .select("*")
-    .order("id", { ascending: true });
-
-  if (sourcesError) {
-    console.error("❌ Failed to read job_sources:", sourcesError.message);
-    process.exit(1);
-  }
-
-  const allSources = sources || [];
-  const enabledSources = allSources.filter((s) => Boolean(s.enabled));
-
-  console.log(
-    `📊 Sources summary: ${enabledSources.length} enabled out of ${allSources.length} total.`
+  const allSources = await sbSelect("job_sources", "?select=*");
+  const enabledSources = (allSources || []).filter((s) =>
+    typeof s.is_enabled === "boolean" ? s.is_enabled : Boolean(s.enabled)
   );
 
+  console.log(`📊 Sources summary: ${enabledSources.length} enabled out of ${allSources.length} total.`);
+
   if (enabledSources.length === 0) {
-    console.log(
-      "⏸️ No sources are enabled (0 enabled). Verify a source URL first and set enabled = true for tested sources only."
-    );
     await writeScannerLog({
       newPending: 0,
       duplicatesSkipped: 0,
       enabledCount: 0,
       totalCount: allSources.length,
-      errors: ["0 sources enabled"],
+      errors: ["0 sources enabled in job_sources"],
     });
     return;
   }
 
-  const existingUrls = await getExistingUrlSet();
+  const { existingUrls, existingTitles } = await getExistingSets();
   let newPending = 0;
   let duplicatesSkipped = 0;
   const errors = [];
@@ -200,15 +244,12 @@ async function runScanner() {
     const targetUrl = src.url || src.source_url;
 
     if (!targetUrl) {
-      const msg = `${sourceName}: missing URL`;
-      console.error(`❌ ${msg}`);
-      errors.push(msg);
+      errors.push(`${sourceName}: missing URL`);
       continue;
     }
 
     console.log(`🔍 Scanning: ${sourceName} (${targetUrl})`);
     const res = await fetchWithDiagnostics(targetUrl);
-
     if (!res.ok) {
       const msg = `${sourceName}: ${res.error}`;
       console.error(`❌ ${msg}`);
@@ -217,51 +258,55 @@ async function runScanner() {
     }
 
     const candidates = extractCandidateLinks(res.bodyText, targetUrl);
-    console.log(`   Found ${candidates.length} candidate links on ${sourceName}`);
-
     for (const item of candidates) {
-      if (existingUrls.has(item.source_url) || existingUrls.has(item.apply_url)) {
+      const normTitle = item.title.toLowerCase().replace(/\s+/g, " ").trim();
+      if (existingUrls.has(item.source_url) || existingUrls.has(item.apply_url) || existingTitles.has(normTitle)) {
         duplicatesSkipped++;
         continue;
       }
 
-      // केवल उन सामान्य/सुरक्षित कॉलमों का उपयोग जो आमतौर पर jobs टेबल में होते हैं;
-      // नए जॉब्स हमेशा 'pending' स्टेटस में ताकि Admin Approve करे तभी दिखें।
+      const detectedType = detectPostType(`${item.title} ${item.source_url}`, src.post_type || "job");
+      const isPdf = /\.pdf(\?|$)/i.test(item.source_url);
+
       const jobRecord = {
         title: item.title,
+        slug: makeSlug(item.title),
         department: src.department || sourceName,
-        district: src.district || "Chhattisgarh",
-        board: src.board || "cg_govt",
-        post_type: src.post_type || "job",
+        district: src.district || "All Chhattisgarh",
+        board: normalizeBoard(src.board, detectedType),
+        post_type: detectedType,
+        writing_style: selectWritingStyle(detectedType),
+        posts: "Not Verified",
+        qualification: "Not Verified",
+        salary: "Not Verified",
+        age_limit: "Not Verified",
+        application_fee: "Not Verified",
+        selection_process: "Not Verified",
+        required_documents: "Not Verified",
+        notification_pdf_url: isPdf ? item.source_url : null,
+        summary: `${item.title} — ${sourceName} से प्राप्त आधिकारिक लिंक। Admin सत्यापन के बाद विस्तृत विवरण प्रकाशित होगा।`,
+        details: `स्रोत विभाग: ${sourceName}\nआधिकारिक लिंक: ${item.apply_url}\nनोट: किसी भी जानकारी का अनुमान नहीं लगाया गया है; प्रकाशित करने से पहले आधिकारिक PDF से पुष्टि करें।`,
+        official_url: item.apply_url,
+        source_name: sourceName,
         source_url: item.source_url,
-        apply_url: item.apply_url,
+        fact_check_status: "pending_verification",
         status: "pending",
       };
 
-      const { error: insertError } = await supabase
-        .from("jobs")
-        .insert(jobRecord);
-
-      if (insertError) {
-        // Unique constraint violation (23505) को duplicate मानें
-        if (insertError.code === "23505") {
-          duplicatesSkipped++;
-        } else {
-          const msg = `${sourceName} insert error (${item.title.slice(0, 40)}): ${insertError.message}`;
-          console.error(`   ❌ ${msg}`);
-          errors.push(msg);
-        }
-      } else {
+      const ins = await insertJobSafe(jobRecord);
+      if (ins.ok) {
         existingUrls.add(item.source_url);
+        existingTitles.add(normTitle);
         newPending++;
+      } else if (ins.duplicate) {
+        duplicatesSkipped++;
+      } else {
+        errors.push(`${sourceName}: ${ins.error}`);
       }
     }
   }
 
-  console.log(
-    `✅ Scan finished. New Pending: ${newPending} | Duplicates Skipped: ${duplicatesSkipped} | Errors: ${errors.length}`
-  );
-
+  console.log(`✅ Scan finished. New Pending: ${newPending} | Duplicates Skipped: ${duplicatesSkipped} | Errors: ${errors.length}`);
   await writeScannerLog({
     newPending,
     duplicatesSkipped,
