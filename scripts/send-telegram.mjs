@@ -3,10 +3,10 @@ const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const TG_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const TG_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
-// Sahi website URL (purana /cg-rojgar-update/ hata diya gaya hai)
-const SITE_URL = process.env.SITE_BASE_URL || "https://jijucg-rojgar-update.github.io/";
+// Aapki website ka exact sahi URL
+const SITE_URL = process.env.SITE_BASE_URL || "https://cg-rojgar-update.github.io/";
 const MAX_POSTS_PER_RUN = 5;
 
 if (!SUPABASE_URL || !SERVICE_KEY || !TG_BOT_TOKEN || !TG_CHAT_ID || !GEMINI_API_KEY) {
