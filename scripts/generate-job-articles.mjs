@@ -1,178 +1,202 @@
+import crypto from "node:crypto";
+
+// Purane Govt SSL certificates ke errors ko bypass karne ke liye
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+
 const SUPABASE_URL = process.env.SUPABASE_URL;
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-const MAX_ARTICLES_PER_RUN = Number(process.env.MAX_ARTICLES_PER_RUN || 5);
 
-if (!SUPABASE_URL || !SERVICE_KEY || !GEMINI_API_KEY) {
-  console.error("Missing SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, or GEMINI_API_KEY.");
+// Aapki website ka exact sahi URL
+const SITE_BASE_URL = process.env.SITE_BASE_URL || "https://cg-rojgar-update.github.io";
+
+// Direct website par live karne ke liye "published" rakhein
+const DEFAULT_JOB_STATUS = process.env.DEFAULT_JOB_STATUS || "published";
+
+if (!SUPABASE_URL || !SUPABASE_KEY) {
+  console.error("Missing SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY / SUPABASE_ANON_KEY.");
   process.exit(1);
 }
 
-const auth = {
-  apikey: SERVICE_KEY,
-  Authorization: `Bearer ${SERVICE_KEY}`,
+const FETCH_TIMEOUT_MS = Number(process.env.FETCH_TIMEOUT_MS || 22000);
+const USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+
+const headers = {
+  apikey: SUPABASE_KEY,
+  Authorization: `Bearer ${SUPABASE_KEY}`,
   "Content-Type": "application/json",
+  Prefer: "return=representation",
 };
 
-// Post ke prakar ke anusaar alag-alag focus aur structure
-const POST_TYPE_CONFIG = {
-  job: {
-    label: "सरकारी / संविदा / केंद्रीय भर्ती (Recruitment)",
-    instructions: `यह एक नई भर्ती (Job Vacancy) की पोस्ट है। लेख में इन बिंदुओं को विस्तार से कवर करें:
-1. भर्ती का परिचय और उम्मीदवारों के लिए अवसर का महत्व।
-2. विभाग, पद का नाम, रिक्तियां और कार्यक्षेत्र की सामान्य जानकारी।
-3. शैक्षणिक योग्यता, आयु सीमा और वेतनमान से जुड़ी जरूरी बातें।
-4. चयन प्रक्रिया (लिखित परीक्षा, कौशल परीक्षा, साक्षात्कार या मेरिट) की समझ।
-5. ऑनलाइन/ऑफलाइन आवेदन करने से पहले की तैयारी और आवश्यक दस्तावेजों की सूची।
-6. फॉर्म भरते समय होने वाली आम गलतियां और उनसे बचने के उपाय।
-7. परीक्षा/चयन की तैयारी के लिए व्यावहारिक सुझाव।`,
-  },
-  result: {
-    label: "परीक्षा परिणाम / मेरिट सूची (Exam Result)",
-    instructions: `यह एक परीक्षा परिणाम (Result / Merit List) की पोस्ट है। इसमें 'आवेदन कैसे करें' बिल्कुल न लिखें। इन बिंदुओं को विस्तार से लिखें:
-1. परिणाम जारी होने की खबर और अभ्यर्थियों के लिए इसका महत्व।
-2. आधिकारिक वेबसाइट से रिजल्ट या मेरिट लिस्ट पीडीएफ डाउनलोड करने के आसान स्टेप्स।
-3. रिजल्ट पीडीएफ में अपना रोल नंबर, नाम, श्रेणी (Category) और कट-ऑफ अंक कैसे जांचें।
-4. जिनका चयन हुआ है उनके लिए अगला चरण: दस्तावेज सत्यापन (Document Verification) और जरूरी प्रमाण पत्रों की तैयारी।
-5. जिनका चयन इस सूची में नहीं हो पाया, उनके लिए आगे की रणनीति और सकारात्मक मार्गदर्शन।`,
-  },
-  admit_card: {
-    label: "प्रवेश पत्र / हॉल टिकट (Admit Card)",
-    instructions: `यह एक एडमिट कार्ड (Admit Card / Hall Ticket) की पोस्ट है। इसमें 'आवेदन कैसे करें' बिल्कुल न लिखें। इन बिंदुओं को विस्तार से लिखें:
-1. परीक्षा की तिथि नजदीक आने और प्रवेश पत्र जारी होने की महत्वपूर्ण सूचना।
-2. आधिकारिक पोर्टल से रजिस्ट्रेशन नंबर और जन्मतिथि के जरिए एडमिट कार्ड डाउनलोड करने की स्टेप-बाय-स्टेप विधि।
-3. एडमिट कार्ड डाउनलोड करने के बाद उसमें नाम, फोटो, हस्ताक्षर, परीक्षा केंद्र का पता और रिपोर्टिंग टाइम जांचने के निर्देश।
-4. यदि एडमिट कार्ड में कोई त्रुटि हो तो परीक्षा बोर्ड से संपर्क करने के सामान्य नियम।
-5. परीक्षा केंद्र पर ले जाने वाले अनिवार्य दस्तावेज (मूल पहचान पत्र, फोटो आदि) और परीक्षा हॉल के नियम।`,
-  },
-  answer_key: {
-    label: "मॉडल उत्तर कुंजी / दावा-आपत्ति (Answer Key)",
-    instructions: `यह एक उत्तर कुंजी (Model Answer Key) की पोस्ट है। इन बिंदुओं को विस्तार से लिखें:
-1. उत्तर कुंजी जारी होने का महत्व और संभावित अंक गणना (Score Calculation) की प्रक्रिया।
-2. आधिकारिक वेबसाइट से प्रश्न पत्र सेट (Set A, B, C, D) के अनुसार उत्तर कुंजी डाउनलोड करने का तरीका।
-3. सही और गलत उत्तरों के आधार पर अपने संभावित प्राप्तांक निकालने की विधि।
-4. यदि किसी प्रश्न के उत्तर पर संदेह हो, तो प्रमाणित पुस्तकों के संदर्भ के साथ दावा-आपत्ति (Objection) दर्ज करने की प्रक्रिया।
-5. अंतिम उत्तर कुंजी और परिणाम आने तक आगे की तैयारी के सुझाव।`,
-  },
-  syllabus: {
-    label: "परीक्षा पाठ्यक्रम एवं पैटर्न (Syllabus & Exam Pattern)",
-    instructions: `यह एक परीक्षा पाठ्यक्रम (Syllabus) की पोस्ट है। इन बिंदुओं को विस्तार से लिखें:
-1. किसी भी प्रतियोगी परीक्षा को पास करने में सिलेबस की भूमिका।
-2. परीक्षा पैटर्न, प्रश्नों की प्रकृति और समय प्रबंधन की समझ।
-3. प्रमुख विषयों (जैसे छत्तीसगढ़ सामान्य ज्ञान, भारत का सामान्य ज्ञान, गणित, रीजनिंग, हिंदी/अंग्रेजी) को पढ़ने की रणनीति।
-4. पिछले वर्षों के प्रश्न पत्रों (PYQ) और मॉक टेस्ट का महत्व।
-5. रिवीजन और शॉर्ट नोट्स बनाने के प्रभावी तरीके।`,
-  },
-  exam: {
-    label: "परीक्षा तिथि एवं समय सारणी (Exam Date / Schedule)",
-    instructions: `यह एक परीक्षा तिथि (Exam Date / Time Table) की पोस्ट है। इन बिंदुओं को विस्तार से लिखें:
-1. परीक्षा कार्यक्रम घोषित होने की सूचना और अंतिम दिनों की तैयारी का महत्व।
-2. परीक्षा की शिफ्ट, समय और केंद्र से जुड़ी सामान्य सावधानियां।
-3. अंतिम सप्ताह में रिवीजन कैसे करें और नए टॉपिक्स से क्यों बचें।
-4. परीक्षा के दिन तनाव मुक्त रहने और समय प्रबंधन के उपयोगी टिप्स।`,
-  },
-};
-
-// Har post mein alag-alag writing format taaki user bore na ho
-const WRITING_FORMATS = [
+// Unblockable Google News RSS Feeds for Chhattisgarh & Central Govt Jobs
+const BUILTIN_RSS_FEEDS = [
   {
-    name: "रोचक कहानी व संवाद शैली (Storytelling & Friendly Mentor Style)",
-    guide: "लेख की शुरुआत किसी अभ्यर्थी के सपने या रोज़मर्रा के अनुभव से जोड़ते हुए आत्मीय और प्रेरक लहजे में करें। छोटे-छोटे पैराग्राफ और आकर्षक उप-शीर्षक (Subheadings) रखें।",
+    name: "CGPSC & CG Vyapam Bharti",
+    url: "https://news.google.com/rss/search?q=(CGPSC+OR+%22CG+Vyapam%22+OR+%22Chhattisgarh+Vyapam%22)+(recruitment+OR+vacancy+OR+bharti+OR+notification)+when:3d&hl=en-IN&gl=IN&ceid=IN:en",
+    board: "cg_govt",
+    district: "All Chhattisgarh",
+    department: "CGPSC / CG Vyapam",
   },
   {
-    name: "सवाल-जवाब शैली (Detailed Q&A / FAQ Format)",
-    guide: "पूरे लेख को ऐसे लिखें जैसे छात्र सवाल पूछ रहे हैं (जैसे: 'यह अपडेट किसके लिए खास है?', 'आगे की प्रक्रिया क्या होगी?', 'किन बातों का ध्यान रखना सबसे ज़रूरी है?') और आप विस्तार से सरल जवाब दे रहे हैं।",
+    name: "Chhattisgarh Govt & District Jobs",
+    url: "https://news.google.com/rss/search?q=(Chhattisgarh+OR+Raipur+OR+Bilaspur+OR+Durg+OR+Korba+OR+Bastar)+(recruitment+OR+vacancy+OR+bharti+OR+%22walk+in%22)+when:3d&hl=en-IN&gl=IN&ceid=IN:en",
+    board: "cg_govt",
+    district: "All Chhattisgarh",
+    department: "छत्तीसगढ़ शासन / जिला भर्ती",
   },
   {
-    name: "चरणबद्ध मार्गदर्शिका (Step-by-Step Action Guide)",
-    guide: "लेख को 'चरण 1, चरण 2, चरण 3...' के रूप में व्यवस्थित करें ताकि पाठक को हर काम एक स्पष्ट रोडमैप की तरह समझ आए।",
+    name: "CG Samvida & NHM Bharti",
+    url: "https://news.google.com/rss/search?q=(Chhattisgarh+OR+CG)+(samvida+OR+NHM+OR+CMHO+OR+guest+teacher+OR+angawadi)+(recruitment+OR+vacancy+OR+bharti)+when:4d&hl=en-IN&gl=IN&ceid=IN:en",
+    board: "samvida",
+    district: "All Chhattisgarh",
+    department: "संविदा भर्ती (CG)",
   },
   {
-    name: "चेकलिस्ट और बुलेट पॉइंट शैली (Smart Checklist & Bullet Format)",
-    guide: "मुख्य बिंदुओं को स्पष्ट बुलेट पॉइंट्स (•) और चेकलिस्ट के रूप में सजाएं ताकि मोबाइल पर पढ़ने वाले छात्रों को हर जानकारी तुरंत और साफ दिखे।",
+    name: "Central Govt (SSC, Railway, Bank, UPSC)",
+    url: "https://news.google.com/rss/search?q=(SSC+OR+RRB+OR+Railway+OR+IBPS+OR+UPSC+OR+%22India+Post%22)+(recruitment+2026+OR+vacancy+2026+OR+notification+out)+when:2d&hl=en-IN&gl=IN&ceid=IN:en",
+    board: "central",
+    district: "All India",
+    department: "Central Govt / PSU",
   },
   {
-    name: "समाचार बुलेटिन व विश्लेषण शैली (News Bulletin & Analytical Style)",
-    guide: "पहले मुख्य खबर का सार दें, फिर उसके हर पहलू का गहराई से विश्लेषण करें और अंत में अभ्यर्थियों के लिए विशेष सलाह दें।",
-  },
-  {
-    name: "क्या करें और क्या न करें शैली (Do's & Don'ts Guide)",
-    guide: "जानकारी देने के साथ-साथ इस बात पर खास जोर दें कि उम्मीदवारों को कौन-से कदम ज़रूर उठाने चाहिए और किन गलतियों से बचना चाहिए।",
-  },
-  {
-    name: "करियर कोच गाइड शैली (Career Coach & Strategy Format)",
-    guide: "एक अनुभवी परीक्षा मार्गदर्शक की तरह लिखें जो न केवल सूचना देता है बल्कि तैयारी, आत्मविश्वास और स्मार्ट वर्क की रणनीति भी समझाता है।",
+    name: "Admit Card, Result & Answer Key",
+    url: "https://news.google.com/rss/search?q=(CGPSC+OR+%22CG+Vyapam%22+OR+SSC+OR+RRB+OR+Chhattisgarh)+(%22admit+card%22+OR+%22result+2026%22+OR+%22answer+key%22+OR+%22merit+list%22)+when:2d&hl=en-IN&gl=IN&ceid=IN:en",
+    board: "admit_result",
+    district: "All Chhattisgarh",
+    department: "Exam Cell / Admit Card & Result",
   },
 ];
 
-function detectPostType(job) {
-  const pt = String(job.post_type || "").toLowerCase();
-  if (pt && pt !== "job" && POST_TYPE_CONFIG[pt]) return pt;
-  const text = `${job.title || ""} ${job.summary || ""}`.toLowerCase();
-  if (/answer\s*key|model\s*answer|उत्तर\s*कुंजी|दावा\s*आपत्ति/.test(text)) return "answer_key";
-  if (/admit\s*card|hall\s*ticket|call\s*letter|प्रवेश\s*पत्र/.test(text)) return "admit_card";
-  if (/result|merit\s*list|selection\s*list|score\s*card|परिणाम|चयन\s*सूची|रिज़ल्ट|रिजल्ट/.test(text)) return "result";
-  if (/syllabus|exam\s*pattern|पाठ्यक्रम|सिलेबस/.test(text)) return "syllabus";
-  if (/exam\s*(date|schedule|time)|time\s*table|परीक्षा\s*(तिथि|कार्यक्रम)/.test(text)) return "exam";
+// Doosre rajyon ki local bharti ko rokne ke liye strict filter
+const OTHER_STATES_REGEX =
+  /\b(uttar pradesh|uppsc|upsssc|upessc|up police|up tet|bihar|bpsc|bssc|btsc|madhya pradesh|mppsc|mponline|mpesb|vyapam mp|rajasthan|rpsc|rsmssb|haryana|hssc|hpsc|maharashtra|mpsc|gujarat|gpsc|odisha|ossc|opsc|jharkhand|jssc|jpsc|west bengal|wbpsc|punjab|psssb|ppsc|tamil nadu|tnpsc|karnataka|kpsc|kerala|telangana|tspsc|andhra|appsc|assam|apsc|ukpsc|uksssc|hppsc)\b/i;
+
+const CG_OR_CENTRAL_REGEX =
+  /\b(chhattisgarh|chattisgarh|cgpsc|cg\s*vyapam|vyapam|raipur|bilaspur|durg|bhilai|korba|raigarh|bastar|jagdalpur|surguja|ambikapur|rajnandgaon|dhamtari|mahasamund|janjgir|kanker|kondagaon|sukma|dantewada|bijapur|narayanpur|kawardha|kabirdham|mungeli|balod|bemetara|gariaband|baloda\s*bazar|surajpur|balrampur|jashpur|korea|koriya|manendragarh|khairagarh|sarangarh|sakti|mohla|gaurela|nhm\s*cg|cg\s*police|cg\s*govt|ssc|upsc|rrb|railway|ibps|sbi|rbi|india\s*post|gds|army|navy|air\s*force|agniveer|crpf|bsf|cisf|itbp|ssb|drdo|isro|bhel|ntpc|cil|secl|sail|bsp|bhilai\s*steel\s*plant|ongc|iocl|aiims|esic|epfo|fci|lic|navodaya|nvs|kvs|kendriya\s*vidyalaya|emrs|ctet|central\s*govt|all\s*india)\b/i;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function decodeEntities(value = "") {
+  return String(value)
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&#039;|&apos;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
+}
+
+function cleanText(html = "") {
+  return decodeEntities(String(html).replace(/<[^>]+>/g, " "))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function makeSlug(title, url) {
+  const base =
+    String(title || "recruitment")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 45) || "recruitment";
+  const hash = crypto.createHash("sha256").update(String(url)).digest("hex").slice(0, 6);
+  return `${base}-${hash}`;
+}
+
+function detectPostType(text = "") {
+  const t = text.toLowerCase();
+  if (/answer\s*key|model\s*answer|उत्तर\s*कुंजी/.test(t)) return "answer_key";
+  if (/admit\s*card|hall\s*ticket|call\s*letter|प्रवेश\s*पत्र/.test(t)) return "admit_card";
+  if (/result|merit\s*list|selection\s*list|score\s*card|परिणाम/.test(t)) return "result";
+  if (/syllabus|exam\s*pattern|पाठ्यक्रम/.test(t)) return "syllabus";
   return "job";
 }
 
-function buildFactSheet(job) {
-  const map = {
-    "शीर्षक": job.title,
-    "विभाग / संस्था": job.department,
-    "जिला / क्षेत्र": job.district,
-    "पदों की संख्या": job.posts,
-    "शैक्षणिक योग्यता": job.qualification,
-    "वेतनमान": job.salary,
-    "आयु सीमा": job.age_limit,
-    "आवेदन प्रारंभ तिथि": job.application_start,
-    "अंतिम तिथि": job.last_date,
-    "परीक्षा तिथि": job.exam_date,
-    "आवेदन शुल्क": job.application_fee,
-    "चयन प्रक्रिया": job.selection_process,
-    "आवश्यक दस्तावेज": job.required_documents,
-    "स्रोत": job.source_name,
-    "संक्षिप्त विवरण": job.summary,
-  };
-
-  return Object.entries(map)
-    .map(([k, v]) => [k, String(v ?? "").trim()])
-    .filter(([, v]) => v && !/^(not verified|not available|n\/a|null|undefined|नोटिफिकेशन देखें|नियमानुसार)$/i.test(v))
-    .map(([k, v]) => `- ${k}: ${v}`)
-    .join("\n");
+function inferCgDistrict(text = "", fallback = "All Chhattisgarh") {
+  const t = String(text).toLowerCase();
+  const map = [
+    ["bhilai", "Durg"],
+    ["durg", "Durg"],
+    ["raipur", "Raipur"],
+    ["bilaspur", "Bilaspur"],
+    ["korba", "Korba"],
+    ["raigarh", "Raigarh"],
+    ["jagdalpur", "Bastar"],
+    ["bastar", "Bastar"],
+    ["sukma", "Sukma"],
+    ["kanker", "Kanker"],
+    ["kondagaon", "Kondagaon"],
+    ["dhamtari", "Dhamtari"],
+    ["mahasamund", "Mahasamund"],
+    ["rajnandgaon", "Rajnandgaon"],
+    ["balod", "Balod"],
+    ["bemetara", "Bemetara"],
+    ["kawardha", "Kabirdham"],
+    ["kabirdham", "Kabirdham"],
+    ["mungeli", "Mungeli"],
+    ["janjgir", "Janjgir-Champa"],
+    ["champa", "Janjgir-Champa"],
+    ["surajpur", "Surajpur"],
+    ["ambikapur", "Surguja"],
+    ["surguja", "Surguja"],
+    ["jashpur", "Jashpur"],
+    ["gariaband", "Gariaband"],
+    ["baloda bazar", "Baloda Bazar"],
+    ["manendragarh", "Manendragarh-Chirmiri-Bharatpur"],
+  ];
+  for (const [city, district] of map) {
+    if (t.includes(city)) return district;
+  }
+  return fallback;
 }
 
-const countWords = (text) => String(text || "").trim().split(/\s+/).filter(Boolean).length;
+const EXCLUDE_NEWS =
+  /\b(high court|supreme court|petition|plea|protest|scam|arrested|murder|accident|election|minister|rahul gandhi|modi|cricket|ipl|weather|sensex)\b/i;
 
-async function generateLongHindiArticle(job, postType, formatObj) {
-  const typeCfg = POST_TYPE_CONFIG[postType] || POST_TYPE_CONFIG.job;
-  const facts = buildFactSheet(job);
-  let retryNote = "";
+// Post type ke hisaab se 700-800 word article ke nirdesh
+const ARTICLE_TYPE_GUIDES = {
+  job: "यह एक नई भर्ती (Job Vacancy) है। पद, विभाग, शैक्षणिक योग्यता, आयु सीमा, वेतनमान, चयन प्रक्रिया, आवेदन की तैयारी और आवश्यक दस्तावेजों पर विस्तार से लिखें।",
+  result: "यह एक परीक्षा परिणाम (Result / Merit List) है। 'आवेदन कैसे करें' न लिखें। आधिकारिक वेबसाइट से रिजल्ट डाउनलोड करने, कट-ऑफ जांचने और दस्तावेज सत्यापन (DV) की तैयारी पर लिखें।",
+  admit_card: "यह एक एडमिट कार्ड (Admit Card) है। 'आवेदन कैसे करें' न लिखें। हॉल टिकट डाउनलोड करने, विवरण जांचने और परीक्षा केंद्र के नियमों पर विस्तार से लिखें।",
+  answer_key: "यह एक उत्तर कुंजी (Answer Key) है। सेट के अनुसार उत्तर मिलान करने, अंक जोड़ने और दावा-आपत्ति (Objection) दर्ज करने की प्रक्रिया समझाएं।",
+  syllabus: "यह एक परीक्षा पाठ्यक्रम (Syllabus) है। परीक्षा पैटर्न, विषयवार तैयारी रणनीति और रिवीजन टिप्स पर विस्तार से लिखें।",
+};
 
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    const prompt = `आप 'CG Rojgar Update' पोर्टल के वरिष्ठ शिक्षा एवं रोजगार संपादक हैं।
-नीचे दी गई आधिकारिक सूचना के आधार पर वेबसाइट के पाठकों के लिए सरल, रोचक और पढ़ने में आनंददायक शुद्ध हिंदी में **700 से 800 शब्दों** का विस्तृत लेख (Article) लिखें।
+const ARTICLE_FORMATS = [
+  "रोचक कहानी और प्रेरक संवाद शैली (Storytelling & Mentor Style)",
+  "सवाल-जवाब शैली (Detailed Q&A / FAQ Format)",
+  "चरणबद्ध मार्गदर्शिका (Step-by-Step Action Guide)",
+  "चेकलिस्ट और बुलेट पॉइंट शैली (Smart Checklist & Bullet Format)",
+  "समाचार बुलेटिन और विश्लेषण शैली (News Bulletin & Analytical Style)",
+  "क्या करें और क्या न करें शैली (Do's & Don'ts Guide)",
+];
 
-पोस्ट की श्रेणी: ${typeCfg.label}
-विशेष निर्देश:
-${typeCfg.instructions}
+async function generateInstantArticle(item, formatName) {
+  if (!GEMINI_API_KEY) return null;
+  const guide = ARTICLE_TYPE_GUIDES[item.postType] || ARTICLE_TYPE_GUIDES.job;
+  const prompt = `आप 'CG Rojgar Update' पोर्टल के वरिष्ठ संपादक हैं।
+नीचे दी गई सूचना के आधार पर वेबसाइट के पाठकों के लिए सरल, रोचक और पढ़ने में आनंददायक शुद्ध हिंदी में **700 से 800 शब्दों** का विस्तृत लेख लिखें।
 
-इस पोस्ट का लेखन फॉर्मेट: ${formatObj.name}
-फॉर्मेट निर्देश: ${formatObj.guide}
+शीर्षक: ${item.title}
+विभाग: ${item.department}
+जिला/क्षेत्र: ${item.district}
+स्रोत: ${item.sourceName}
 
-सख्त नियम (इनका पालन अनिवार्य है):
-1. शब्द सीमा: लेख **700 से 820 शब्दों** के बीच होना चाहिए ताकि पाठक वेबसाइट पर रुककर पूरी जानकारी ध्यान से पढ़ सकें।
-2. तथ्य की शुद्धता: केवल नीचे दिए गए तथ्यों का उपयोग करें। अपनी तरफ से कोई भी फर्जी तारीख, पद संख्या, शुल्क या उम्र न जोड़ें। जो जानकारी उपलब्ध नहीं है, उसके लिए लिखें कि "आधिकारिक नोटिफिकेशन पीडीएफ में इसकी पुष्टि अवश्य करें"।
-3. भाषा शैली: सरल, सम्मानजनक और उत्साहवर्धक हिंदी का प्रयोग करें। लंबे उबाऊ पैराग्राफ की जगह छोटे पैराग्राफ, स्पष्ट हेडिंग्स (बिना # या ** के, सामान्य टेक्स्ट या इमोजी के साथ) और बुलेट पॉइंट्स का उपयोग करें।
-4. कोई बाहरी लिंक या HTML टैग न लिखें। सीधे लेख शुरू करें।
-${retryNote}
+विशेष निर्देश: ${guide}
+लेखन फॉर्मेट: ${formatName}
 
-उपलब्ध आधिकारिक तथ्य:
-${facts}`;
+सख्त नियम:
+1. शब्द सीमा: 700 से 820 शब्दों के बीच लिखें ताकि पाठक पूरी जानकारी ध्यान से पढ़ें।
+2. अपनी तरफ से कोई भी फर्जी तारीख, पद संख्या या शुल्क न जोड़ें; जो जानकारी नहीं है उसके लिए लिखें कि "आधिकारिक नोटिफिकेशन में इसकी पुष्टि करें"।
+3. छोटे पैराग्राफ, आकर्षक हेडिंग्स (बिना # या ** के) और बुलेट पॉइंट्स का उपयोग करें। कोई लिंक न लिखें।`;
 
-    const response = await fetch(
+  try {
+    const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
       {
         method: "POST",
@@ -182,126 +206,228 @@ ${facts}`;
         },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.75,
-            maxOutputTokens: 2048,
-          },
+          generationConfig: { temperature: 0.75, maxOutputTokens: 2048 },
         }),
+        signal: AbortSignal.timeout(30000),
       }
     );
-
-    if (!response.ok) {
-      throw new Error(`Gemini API HTTP ${response.status}: ${(await response.text()).slice(0, 200)}`);
-    }
-
-    const data = await response.json();
-    const rawText =
-      data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
-    const cleaned = rawText
+    if (!res.ok) return null;
+    const data = await res.json();
+    const text = (data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "")
       .replace(/\*\*/g, "")
       .replace(/^#+\s*/gm, "")
       .trim();
-
-    const words = countWords(cleaned);
-    console.log(`Attempt ${attempt} for "${job.title.slice(0, 40)}...": ${words} words`);
-
-    if (words >= 650 && words <= 900) {
-      return cleaned;
-    }
-
-    retryNote = `\nपिछला प्रयास ${words} शब्दों का था, जो छोटा/बड़ा है। कृपया इस बार ठीक 720 से 780 शब्दों के बीच विस्तार से लिखें।`;
+    const words = text.split(/\s+/).filter(Boolean).length;
+    return words >= 550 ? text : null;
+  } catch {
+    return null;
   }
-
-  return null;
 }
 
-async function run() {
-  console.log("Fetching published jobs that need 700-800 word detailed articles...");
-  const res = await fetch(
-    `${SUPABASE_URL}/rest/v1/jobs?select=*&status=eq.published&order=created_at.desc&limit=30`,
-    { headers: auth }
-  );
+function parseRssItems(xml, feed) {
+  const items = [];
+  const itemRegex = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
+  let match;
 
-  if (!res.ok) {
-    throw new Error(`Supabase fetch failed (${res.status}): ${(await res.text()).slice(0, 200)}`);
+  while ((match = itemRegex.exec(xml)) !== null) {
+    const block = match[1];
+    const rawTitle = (block.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || "";
+    const rawLink = (block.match(/<link\b[^>]*>([\s\S]*?)<\/link>/i) || [])[1] || "";
+    const rawSource = (block.match(/<source\b[^>]*>([\s\S]*?)<\/source>/i) || [])[1] || feed.name;
+
+    let title = cleanText(rawTitle);
+    const sourceName = cleanText(rawSource);
+    // Google News title ke last mein "- Source Name" aata hai, use clean karein
+    if (sourceName && title.endsWith(` - ${sourceName}`)) {
+      title = title.slice(0, -(` - ${sourceName}`.length)).trim();
+    }
+
+    const link = decodeEntities(rawLink).trim();
+    if (!title || title.length < 12 || !link.startsWith("http")) continue;
+    if (EXCLUDE_NEWS.test(title)) continue;
+
+    // Sirf CG ya Central Govt jobs allow karein, baaki states (UP, Bihar, MP, etc.) reject karein
+    if (OTHER_STATES_REGEX.test(title)) continue;
+    if (!CG_OR_CENTRAL_REGEX.test(title)) continue;
+
+    const postType = detectPostType(title);
+    const board = postType !== "job" ? "admit_result" : feed.board;
+    const district = inferCgDistrict(title, feed.district);
+
+    items.push({
+      title,
+      url: link,
+      sourceName: sourceName || feed.name,
+      board,
+      postType,
+      district,
+      department: `${feed.department} (${sourceName || feed.name})`,
+    });
   }
+  return items.slice(0, 15);
+}
 
-  const skipSlugs = ["site-master-config", "config-channel-links", "quiz-auto-bank"];
-  const allJobs = await res.json();
+async function fetchUrl(url) {
+  try {
+    const response = await fetch(url, {
+      headers: {
+        "User-Agent": USER_AGENT,
+        Accept: "application/rss+xml, application/xml, text/xml, text/html, */*",
+      },
+      redirect: "follow",
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    if (!response.ok) return { ok: false, error: `HTTP ${response.status}` };
+    return { ok: true, text: await response.text() };
+  } catch (error) {
+    return { ok: false, error: error.message || "Fetch error" };
+  }
+}
 
-  // Jin jobs mein abhi tak [AI_ARTICLE] nahi bana hai aur details chhoti hain, unhe chunein
-  const pendingArticles = allJobs
-    .filter((j) => {
-      if (!j || skipSlugs.includes(j.slug)) return false;
-      const details = String(j.details || "");
-      if (details.includes("[AI_ARTICLE]")) return false;
-      return countWords(details) < 500;
-    })
-    .slice(0, MAX_ARTICLES_PER_RUN);
+async function sbSelect(table, query = "") {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/${table}${query}`, {
+    headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+  });
+  if (!response.ok) throw new Error(`Supabase GET ${table} failed (${response.status})`);
+  return response.json();
+}
 
-  console.log(`Found ${pendingArticles.length} posts to enrich with 700-800 word articles.`);
+async function getExistingSets() {
+  const urls = new Set();
+  const titles = new Set();
+  const rows = await sbSelect("jobs", "?select=title,source_url,official_url&order=created_at.desc&limit=2000");
+  for (const row of rows || []) {
+    if (row.source_url) urls.add(String(row.source_url).trim());
+    if (row.official_url) urls.add(String(row.official_url).trim());
+    if (row.title) titles.add(String(row.title).toLowerCase().replace(/[^a-z0-9\u0900-\u097f]+/g, " ").trim());
+  }
+  return { urls, titles };
+}
 
-  let updated = 0;
-  let failed = 0;
-  const startOffset = Math.floor(Math.random() * WRITING_FORMATS.length);
+async function insertJob(record) {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/jobs`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify([record]),
+  });
+  if (response.ok) return { ok: true };
+  const error = await response.text();
+  if (error.includes("23505") || /duplicate key/i.test(error)) return { ok: false, duplicate: true };
+  return { ok: false, error: error.slice(0, 240) };
+}
 
-  for (const [idx, job] of pendingArticles.entries()) {
-    try {
-      const postType = detectPostType(job);
-      const formatObj = WRITING_FORMATS[(startOffset + idx) % WRITING_FORMATS.length];
+async function writeScannerLog(summary) {
+  const payload = {
+    run_source: "auto_job_scanner",
+    ran_at: new Date().toISOString(),
+    status: summary.newCount > 0 || summary.errors.length === 0 ? "success" : "partial_or_failed",
+    sources_checked: summary.sourcesChecked,
+    new_pending_count: summary.newCount,
+    updated_jobs_count: 0,
+    duplicates_skipped: summary.duplicatesSkipped,
+    error_message: summary.errors.length ? summary.errors.join(" | ").slice(0, 1500) : null,
+  };
+  await fetch(`${SUPABASE_URL}/rest/v1/scanner_logs`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify([payload]),
+  });
+}
 
-      console.log(`Generating [${postType}] article using format: "${formatObj.name}"...`);
-      const article = await generateLongHindiArticle(job, postType, formatObj);
+async function runScanner() {
+  console.log("Starting Hybrid CG Rojgar Update Scanner (RSS + Live Auto-Post)...");
+  const { urls: existingUrls, titles: existingTitles } = await getExistingSets();
 
-      if (!article) {
-        console.warn(`Skipped "${job.title}": could not reach target word count.`);
-        failed++;
+  const today = new Date().toISOString().slice(0, 10);
+  const lastDateObj = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000);
+  const defaultLastDate = lastDateObj.toISOString().slice(0, 10);
+
+  let newCount = 0;
+  let duplicatesSkipped = 0;
+  const errors = [];
+  let formatIndex = Math.floor(Math.random() * ARTICLE_FORMATS.length);
+
+  for (const feed of BUILTIN_RSS_FEEDS) {
+    const res = await fetchUrl(feed.url);
+    if (!res.ok) {
+      errors.push(`${feed.name}: ${res.error}`);
+      continue;
+    }
+
+    const items = parseRssItems(res.text, feed);
+    console.log(`✅ ${feed.name}: ${items.length} items found.`);
+
+    for (const item of items) {
+      const normTitle = item.title.toLowerCase().replace(/[^a-z0-9\u0900-\u097f]+/g, " ").trim();
+      if (existingUrls.has(item.url) || existingTitles.has(normTitle)) {
+        duplicatesSkipped++;
         continue;
       }
 
-      // Agar pehle se [TG_SENT] laga hai toh use surakshit rakhein
-      const hadTgSent = String(job.details || "").includes("[TG_SENT]");
-      const finalDetails = `[AI_ARTICLE]\n${article}${hadTgSent ? "\n[TG_SENT]" : ""}`;
+      const chosenFormat = ARTICLE_FORMATS[formatIndex % ARTICLE_FORMATS.length];
+      formatIndex++;
+      console.log(`✍️ Writing 700-800 word article [${item.postType}] for: ${item.title.slice(0, 45)}...`);
+      const aiArticle = await generateInstantArticle(item, chosenFormat);
 
-      // Summary ko bhi thoda behtar (2-3 line) bana dein
-      const shortSummary =
-        article
-          .split(/\n+/)
-          .find((line) => line.trim().length > 60)
-          ?.slice(0, 220) || job.summary;
+      const finalDetails = aiArticle
+        ? `[AI_ARTICLE]\n${aiArticle}`
+        : `${item.title}\n\nस्रोत: ${item.sourceName}\nजिला / क्षेत्र: ${item.district}\n\nआवेदन करने से पहले संबंधित विभाग/कंपनी के आधिकारिक पोर्टल और नोटिफिकेशन से सभी तिथियों और योग्यताओं की पुष्टि जरूर करें।`;
 
-      const patchRes = await fetch(
-        `${SUPABASE_URL}/rest/v1/jobs?id=eq.${encodeURIComponent(job.id)}`,
-        {
-          method: "PATCH",
-          headers: auth,
-          body: JSON.stringify({
-            details: finalDetails,
-            summary: shortSummary,
-            post_type: postType,
-            writing_style: formatObj.name,
-            is_ai_generated: true,
-          }),
-        }
-      );
+      const shortSummary = aiArticle
+        ? (aiArticle.split(/\n+/).find((l) => l.trim().length > 60)?.slice(0, 220) || `${item.title} — पूरी जानकारी के लिए पढ़ें।`)
+        : `${item.title} — पूरी जानकारी और आवेदन लिंक के लिए आधिकारिक नोटिफिकेशन देखें।`;
 
-      if (!patchRes.ok) {
-        throw new Error(`Supabase PATCH failed: ${(await patchRes.text()).slice(0, 200)}`);
+      const record = {
+        title: item.title,
+        slug: makeSlug(item.title, item.url),
+        department: item.department,
+        district: item.district,
+        board: item.board,
+        post_type: item.postType,
+        writing_style: chosenFormat,
+        is_ai_generated: Boolean(aiArticle),
+        posts: "नोटिफिकेशन देखें",
+        qualification: "10th / 12th / Graduate (नोटिफिकेशन देखें)",
+        salary: "नियमानुसार",
+        age_limit: "18 - 40 वर्ष",
+        application_fee: "नियमानुसार",
+        selection_process: "लिखित परीक्षा / मेरिट / साक्षात्कार",
+        required_documents: "आवश्यक दस्तावेज",
+        application_start: today,
+        last_date: defaultLastDate,
+        summary: shortSummary,
+        details: finalDetails,
+        official_url: item.url,
+        source_name: item.sourceName,
+        source_url: item.url,
+        status: DEFAULT_JOB_STATUS,
+        published_at: new Date().toISOString(),
+      };
+
+      const inserted = await insertJob(record);
+      if (inserted.ok) {
+        existingUrls.add(item.url);
+        existingTitles.add(normTitle);
+        newCount++;
+      } else if (inserted.duplicate) {
+        duplicatesSkipped++;
+      } else {
+        errors.push(`${feed.name}: ${inserted.error}`);
       }
-
-      updated++;
-      console.log(`✅ Updated (${countWords(article)} words): ${job.title}`);
-    } catch (err) {
-      failed++;
-      console.error(`❌ Error on "${job.title}":`, err.message);
     }
+    await sleep(400);
   }
 
-  console.log(`Article generation complete. Updated=${updated}, Failed=${failed}`);
-  if (failed > 0 && updated === 0) process.exitCode = 1;
+  console.log(`Done! New Published Jobs=${newCount}, Duplicates Skipped=${duplicatesSkipped}, Errors=${errors.length}`);
+  await writeScannerLog({
+    newCount,
+    duplicatesSkipped,
+    sourcesChecked: BUILTIN_RSS_FEEDS.length,
+    errors,
+  });
 }
 
-run().catch((err) => {
-  console.error("Fatal error:", err);
+runScanner().catch((error) => {
+  console.error("Fatal scanner error:", error);
   process.exit(1);
 });
