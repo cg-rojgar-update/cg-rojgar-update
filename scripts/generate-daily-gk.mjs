@@ -1,9 +1,9 @@
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 
-// Direct live karne ke liye "true" rakhein, ya Admin Review ke liye "false"
+// Direct live karne ke liye "true" rakhein
 const AUTO_PUBLISH_GK = process.env.AUTO_PUBLISH_GK !== "false";
 
 if (!SUPABASE_URL || !SERVICE_KEY || !GEMINI_API_KEY) {
@@ -29,23 +29,43 @@ function getIstDate() {
 }
 
 async function askGeminiJson(prompt) {
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": GEMINI_API_KEY,
-      },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.7,
-          maxOutputTokens: 4096,
-          responseMimeType: "application/json",
+  const modelsToTry = [GEMINI_MODEL, "gemini-2.5-flash", "gemini-2.0-flash"];
+  let lastErr = "";
+
+  for (const modelName of [...new Set(modelsToTry)]) {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": GEMINI_API_KEY,
         },
-      }),
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.75,
+            maxOutputTokens: 4096,
+            responseMimeType: "application/json",
+          },
+        }),
+      }
+    );
+
+    if (!res.ok) {
+      lastErr = `${modelName} HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`;
+      console.warn(lastErr);
+      continue;
     }
+
+    const data = await res.json();
+    const raw = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "[]";
+    const cleaned = raw.replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim();
+    return JSON.parse(cleaned);
+  }
+
+  throw new Error(`All Gemini models failed. Last error: ${lastErr}`);
+}
   );
 
   if (!res.ok) {
@@ -215,7 +235,7 @@ async function run() {
   const caQuestions = await generateCategoryMcqs(
     "current_affairs",
     "Chhattisgarh & National Current Affairs 2026 (समसामयिकी, योजनाएं, पुरस्कार, नियुक्तियां)",
-    10,
+    15,
     existingSet,
     todayIst
   );
