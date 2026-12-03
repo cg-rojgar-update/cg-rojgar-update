@@ -5,10 +5,8 @@ process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
-const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
-const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
 
-// Aapki website ka sahi URL (agar repo naam alag hai toh yahan update karein)
+// Aapki website ka sahi URL
 const SITE_BASE_URL = process.env.SITE_BASE_URL || "https://jijucg-rojgar-update.github.io";
 
 // Direct website par live karne ke liye "published" rakhein
@@ -250,33 +248,6 @@ async function insertJob(record) {
   return { ok: false, error: error.slice(0, 240) };
 }
 
-async function sendTelegramAlert(job) {
-  if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) return;
-  try {
-    const cleanBase = SITE_BASE_URL.replace(/\/+$/, "");
-    const siteUrl = `${cleanBase}/#job=${job.slug}`;
-    const text =
-      `📢 <b>CG ROJGAR UPDATE</b>\n\n` +
-      `📌 <b>${job.title}</b>\n` +
-      `🏢 <b>विभाग:</b> ${job.department}\n` +
-      `📍 <b>जिला:</b> ${job.district}\n\n` +
-      `🔗 <b>Poori Jankari:</b> ${siteUrl}\n\n` +
-      `Apply karne se pehle official notification zaroor verify karein.`;
-
-    await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        chat_id: TELEGRAM_CHAT_ID,
-        text,
-        parse_mode: "HTML",
-      }),
-    });
-  } catch (err) {
-    console.warn("Telegram alert failed:", err.message);
-  }
-}
-
 async function writeScannerLog(summary) {
   const payload = {
     run_source: "auto_job_scanner",
@@ -355,9 +326,6 @@ async function runScanner() {
         existingUrls.add(item.url);
         existingTitles.add(normTitle);
         newCount++;
-        if (DEFAULT_JOB_STATUS === "published") {
-          await sendTelegramAlert(record);
-        }
       } else if (inserted.duplicate) {
         duplicatesSkipped++;
       } else {
