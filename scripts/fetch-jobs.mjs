@@ -8,6 +8,9 @@ const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABA
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
 
+// Aapki website ka sahi URL (agar repo naam alag hai toh yahan update karein)
+const SITE_BASE_URL = process.env.SITE_BASE_URL || "https://jijucg-rojgar-update.github.io";
+
 // Direct website par live karne ke liye "published" rakhein
 const DEFAULT_JOB_STATUS = process.env.DEFAULT_JOB_STATUS || "published";
 
@@ -59,12 +62,19 @@ const BUILTIN_RSS_FEEDS = [
   },
   {
     name: "Admit Card, Result & Answer Key",
-    url: "https://news.google.com/rss/search?q=(CGPSC+OR+Vyapam+OR+SSC+OR+RRB+OR+Chhattisgarh)+(%22admit+card%22+OR+%22result+2026%22+OR+%22answer+key%22+OR+%22merit+list%22)+when:2d&hl=en-IN&gl=IN&ceid=IN:en",
+    url: "https://news.google.com/rss/search?q=(CGPSC+OR+%22CG+Vyapam%22+OR+SSC+OR+RRB+OR+Chhattisgarh)+(%22admit+card%22+OR+%22result+2026%22+OR+%22answer+key%22+OR+%22merit+list%22)+when:2d&hl=en-IN&gl=IN&ceid=IN:en",
     board: "admit_result",
     district: "All Chhattisgarh",
     department: "Exam Cell / Admit Card & Result",
   },
 ];
+
+// Doosre rajyon ki local bharti ko rokne ke liye strict filter
+const OTHER_STATES_REGEX =
+  /\b(uttar pradesh|uppsc|upsssc|upessc|up police|up tet|bihar|bpsc|bssc|btsc|madhya pradesh|mppsc|mponline|mpesb|vyapam mp|rajasthan|rpsc|rsmssb|haryana|hssc|hpsc|maharashtra|mpsc|gujarat|gpsc|odisha|ossc|opsc|jharkhand|jssc|jpsc|west bengal|wbpsc|punjab|psssb|ppsc|tamil nadu|tnpsc|karnataka|kpsc|kerala|telangana|tspsc|andhra|appsc|assam|apsc|ukpsc|uksssc|hppsc)\b/i;
+
+const CG_OR_CENTRAL_REGEX =
+  /\b(chhattisgarh|chattisgarh|cgpsc|cg\s*vyapam|vyapam|raipur|bilaspur|durg|bhilai|korba|raigarh|bastar|jagdalpur|surguja|ambikapur|rajnandgaon|dhamtari|mahasamund|janjgir|kanker|kondagaon|sukma|dantewada|bijapur|narayanpur|kawardha|kabirdham|mungeli|balod|bemetara|gariaband|baloda\s*bazar|surajpur|balrampur|jashpur|korea|koriya|manendragarh|khairagarh|sarangarh|sakti|mohla|gaurela|nhm\s*cg|cg\s*police|cg\s*govt|ssc|upsc|rrb|railway|ibps|sbi|rbi|india\s*post|gds|army|navy|air\s*force|agniveer|crpf|bsf|cisf|itbp|ssb|drdo|isro|bhel|ntpc|cil|secl|sail|bsp|bhilai\s*steel\s*plant|ongc|iocl|aiims|esic|epfo|fci|lic|navodaya|nvs|kvs|kendriya\s*vidyalaya|emrs|ctet|central\s*govt|all\s*india)\b/i;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -170,6 +180,10 @@ function parseRssItems(xml, feed) {
     if (!title || title.length < 12 || !link.startsWith("http")) continue;
     if (EXCLUDE_NEWS.test(title)) continue;
 
+    // Sirf CG ya Central Govt jobs allow karein, baaki states (UP, Bihar, MP, etc.) reject karein
+    if (OTHER_STATES_REGEX.test(title)) continue;
+    if (!CG_OR_CENTRAL_REGEX.test(title)) continue;
+
     const postType = detectPostType(title);
     const board = postType !== "job" ? "admit_result" : feed.board;
     const district = inferCgDistrict(title, feed.district);
@@ -239,13 +253,15 @@ async function insertJob(record) {
 async function sendTelegramAlert(job) {
   if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) return;
   try {
-    const siteUrl = `https://cg-rojgar-update.github.io/#job/${job.slug}`;
+    const cleanBase = SITE_BASE_URL.replace(/\/+$/, "");
+    const siteUrl = `${cleanBase}/#job=${job.slug}`;
     const text =
-      `📢 <b>नई भर्ती / अपडेट (CG Rojgar Update)</b>\n\n` +
+      `📢 <b>CG ROJGAR UPDATE</b>\n\n` +
       `📌 <b>${job.title}</b>\n` +
       `🏢 <b>विभाग:</b> ${job.department}\n` +
       `📍 <b>जिला:</b> ${job.district}\n\n` +
-      `🔗 <b>पूरी जानकारी एवं आवेदन लिंक:</b>\n${siteUrl}`;
+      `🔗 <b>Poori Jankari:</b> ${siteUrl}\n\n` +
+      `Apply karne se pehle official notification zaroor verify karein.`;
 
     await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
       method: "POST",
