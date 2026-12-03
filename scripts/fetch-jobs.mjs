@@ -1,3 +1,6 @@
+import crypto from "node:crypto";
+import https from "node:https";
+
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_KEY =
   process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
@@ -7,10 +10,19 @@ if (!SUPABASE_URL || !SUPABASE_KEY) {
   process.exit(1);
 }
 
-const FETCH_TIMEOUT_MS = Number(process.env.FETCH_TIMEOUT_MS || 12000);
+const FETCH_TIMEOUT_MS = Number(process.env.FETCH_TIMEOUT_MS || 22000);
+const MAX_RETRIES = Number(process.env.FETCH_RETRIES || 2);
 const DEFAULT_USER_AGENT =
   process.env.SCANNER_USER_AGENT ||
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+
+const insecureLegacyAgent = new https.Agent({
+  rejectUnauthorized: false,
+  keepAlive: true,
+  secureOptions:
+    (crypto.constants.SSL_OP_LEGACY_SERVER_CONNECT || 0) |
+    (crypto.constants.SSL_OP_ALLOW_UNSAFE_LEGACY_RENEGOTIATION || 0),
+});
 
 const sbHeaders = {
   apikey: SUPABASE_KEY,
@@ -19,6 +31,10 @@ const sbHeaders = {
   Prefer: "return=representation",
 };
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function cleanText(html = "") {
   return html
     .replace(/<script[\s\S]*?<\/script>/gi, " ")
@@ -26,6 +42,8 @@ function cleanText(html = "") {
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
+    .replace(/&#039;|&apos;/gi, "'")
+    .replace(/&quot;/gi, '"')
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -84,14 +102,22 @@ function extractCandidateLinks(html, baseUrl) {
   while ((match = anchorRegex.exec(html)) !== null) {
     const rawHref = match[1]?.trim();
     const rawLabel = cleanText(match[2] || "");
-    if (!rawHref || rawHref.startsWith("javascript:") || rawHref.startsWith("#")) continue;
+    if (
+      !rawHref ||
+      rawHref.startsWith("javascript:") ||
+      rawHref.startsWith("mailto:") ||
+      rawHref.startsWith("tel:") ||
+      rawHref.startsWith("#")
+    ) {
+      continue;
+    }
 
     const fullUrl = resolveUrl(baseUrl, rawHref);
     if (!fullUrl || seen.has(fullUrl)) continue;
 
     const combined = `${rawLabel} ${fullUrl}`.toLowerCase();
     const looksRelevant =
-      /recruit|vacancy|bharti|job|notification|admit|result|syllabus|answer|exam|samvida|rojgar|pdf/.test(
+      /recruit|vacancy|bharti|job|notification|admit|result|syllabus|answer|exam|samvida|rojgar|career|tender|walk.?in|pdf/.test(
         combined
       );
 
@@ -104,41 +130,107 @@ function extractCandidateLinks(html, baseUrl) {
       });
     }
   }
-  return results.slice(0, 25);
+  return results.slice(0, 30);
 }
 
-async function fetchWithDiagnostics(url) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+function fetchViaHttpsAgent(targetUrl, timeoutMs = FETCH_TIMEOUT_MS, maxRedirects = 5) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (payload) => {
+      if (!settled) {
+        settled = true;
+        resolve(payload);
+      }
+    };
 
-  try {
-    const response = await fetch(url, {
-      method: "GET",
-      signal: controller.signal,
-      redirect: "follow",
-      headers: {
-        "User-Agent": DEFAULT_USER_AGENT,
-        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "hi-IN,hi;q=0.9,en-US;q=0.8,en;q=0.7",
-      },
-    });
-    const bodyText = await response.text();
-    return {
-      ok: response.ok,
-      bodyText,
-      error: response.ok ? null : `HTTP ${response.status} ${response.statusText}`,
+    const requestOnce = (currentUrl, redirectsLeft) => {
+      let parsed;
+      try {
+        parsed = new URL(currentUrl);
+      } catch {
+        return finish({ ok: false, bodyText: "", error: "Invalid URL" });
+      }
+
+      const options = {
+        protocol: parsed.protocol,
+        hostname: parsed.hostname,
+        port: parsed.port || (parsed.protocol === "https:" ? 443 : 80),
+        path: `${parsed.pathname || "/"}${parsed.search || ""}`,
+        method: "GET",
+        agent: parsed.protocol === "https:" ? insecureLegacyAgent : undefined,
+        headers: {
+          "User-Agent": DEFAULT_USER_AGENT,
+          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "hi-IN,hi;q=0.9,en-US;q=0.8,en;q=0.7",
+          Connection: "close",
+        },
+      };
+
+      const req = https.request(options, (res) => {
+        const status = res.statusCode || 0;
+        const location = res.headers?.location;
+
+        if ([301, 302, 303, 307, 308].includes(status) && location && redirectsLeft > 0) {
+          res.resume();
+          const nextUrl = resolveUrl(currentUrl, location);
+          if (nextUrl) {
+            requestOnce(nextUrl, redirectsLeft - 1);
+            return;
+          }
+        }
+
+        let raw = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => {
+          raw += chunk;
+        });
+        res.on("end", () => {
+          if (status >= 200 && status < 300) {
+            finish({ ok: true, bodyText: raw, error: null });
+          } else {
+            finish({
+              ok: false,
+              bodyText: "",
+              error: `HTTP ${status} ${res.statusMessage || ""}`.trim(),
+            });
+          }
+        });
+      });
+
+      req.setTimeout(timeoutMs, () => {
+        req.destroy(new Error(`Timeout after ${timeoutMs}ms`));
+      });
+
+      req.on("error", (err) => {
+        const code = err?.code ? ` (${err.code})` : "";
+        finish({
+          ok: false,
+          bodyText: "",
+          error: `${err?.message || "Fetch error"}${code}`,
+        });
+      });
+
+      req.end();
     };
-  } catch (err) {
-    const isTimeout = err?.name === "AbortError";
-    const causeCode = err?.cause?.code ? ` (${err.cause.code})` : "";
-    return {
-      ok: false,
-      bodyText: "",
-      error: isTimeout ? `Timeout after ${FETCH_TIMEOUT_MS}ms` : `${err?.message || "Fetch error"}${causeCode}`,
-    };
-  } finally {
-    clearTimeout(timer);
+
+    requestOnce(targetUrl, maxRedirects);
+  });
+}
+
+async function fetchWithRetry(url) {
+  let lastResult = { ok: false, bodyText: "", error: "Unknown error" };
+  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+    const res = await fetchViaHttpsAgent(url, FETCH_TIMEOUT_MS);
+    if (res.ok) return res;
+    lastResult = res;
+    if (/HTTP 403/i.test(res.error || "")) {
+      break;
+    }
+    if (attempt < MAX_RETRIES) {
+      await sleep(1200 * attempt);
+    }
   }
+  return lastResult;
 }
 
 async function sbSelect(table, query = "") {
@@ -214,7 +306,7 @@ async function writeScannerLog(summary) {
 }
 
 async function runScanner() {
-  console.log("🚀 Starting CG Rojgar Update Job Scanner...");
+  console.log("🚀 Starting Smooth CG Rojgar Update Job Scanner...");
 
   const allSources = await sbSelect("job_sources", "?select=*");
   const enabledSources = (allSources || []).filter((s) =>
@@ -249,18 +341,23 @@ async function runScanner() {
     }
 
     console.log(`🔍 Scanning: ${sourceName} (${targetUrl})`);
-    const res = await fetchWithDiagnostics(targetUrl);
+    const res = await fetchWithRetry(targetUrl);
     if (!res.ok) {
       const msg = `${sourceName}: ${res.error}`;
       console.error(`❌ ${msg}`);
       errors.push(msg);
+      await sleep(500);
       continue;
     }
 
     const candidates = extractCandidateLinks(res.bodyText, targetUrl);
     for (const item of candidates) {
       const normTitle = item.title.toLowerCase().replace(/\s+/g, " ").trim();
-      if (existingUrls.has(item.source_url) || existingUrls.has(item.apply_url) || existingTitles.has(normTitle)) {
+      if (
+        existingUrls.has(item.source_url) ||
+        existingUrls.has(item.apply_url) ||
+        existingTitles.has(normTitle)
+      ) {
         duplicatesSkipped++;
         continue;
       }
@@ -304,9 +401,13 @@ async function runScanner() {
         errors.push(`${sourceName}: ${ins.error}`);
       }
     }
+
+    await sleep(600);
   }
 
-  console.log(`✅ Scan finished. New Pending: ${newPending} | Duplicates Skipped: ${duplicatesSkipped} | Errors: ${errors.length}`);
+  console.log(
+    `✅ Scan finished. New Pending: ${newPending} | Duplicates Skipped: ${duplicatesSkipped} | Errors: ${errors.length}`
+  );
   await writeScannerLog({
     newPending,
     duplicatesSkipped,
