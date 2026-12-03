@@ -1,41 +1,33 @@
 name: Auto Fetch CG & Central Govt Jobs
-
 on:
-  schedule:
-    # 02:30 UTC = 08:00 AM IST
-    - cron: "30 2 * * *"
-    # 11:30 UTC = 05:00 PM IST
-    - cron: "30 11 * * *"
-  workflow_dispatch:
-
+schedule:
+# 02:30 UTC = 08:00 AM IST
+- cron: "30 2 * * *"
+# 11:30 UTC = 05:00 PM IST
+- cron: "30 11 * * *"
+workflow_dispatch:
 permissions:
-  contents: read
-
+contents: read
 jobs:
-  fetch-jobs:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-
-      - name: Install dependencies (if package.json exists)
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          elif [ -f package.json ]; then
-            npm install --no-audit --no-fund
-          else
-            echo "No package.json found, skipping npm install."
-          fi
-
-      ... existing code ...
-​- name: Run CG & Central Job Sync + Telegram Alert
+fetch-jobs:
+runs-on: ubuntu-latest
+steps:
+- name: Checkout repository
+uses: actions/checkout@v4
+- name: Setup Node.js
+uses: actions/setup-node@v4
+with:
+node-version: "20"
+- name: Install dependencies (if package.json exists)
+run: |
+if [ -f package-lock.json ]; then
+npm ci
+elif [ -f package.json ]; then
+npm install --no-audit --no-fund
+else
+echo "No package.json found, skipping npm install."
+fi
+- name: Run CG & Central Job Sync + Telegram Alert
 env:
 SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
 SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -43,4 +35,5 @@ TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
 TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
 GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
 FETCH_TIMEOUT_MS: "22000"
-​... existing code ...
+FETCH_RETRIES: "2"
+run: node scripts/fetch-jobs.mjs
