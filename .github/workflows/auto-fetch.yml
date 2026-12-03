@@ -34,13 +34,13 @@ jobs:
             echo "No package.json found, skipping npm install."
           fi
 
-      - name: Run CG & Central Job Sync + Telegram Alert
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          FETCH_TIMEOUT_MS: "22000"
-          FETCH_RETRIES: "2"
-        run: node scripts/fetch-jobs.mjs
-        
+      ... existing code ...
+​- name: Run CG & Central Job Sync + Telegram Alert
+env:
+SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+FETCH_TIMEOUT_MS: "22000"
+​... existing code ...
