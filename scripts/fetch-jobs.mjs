@@ -1,290 +1,219 @@
 import crypto from "node:crypto";
-import https from "node:https";
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_KEY =
-  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
 
 if (!SUPABASE_URL || !SUPABASE_KEY) {
-  console.error("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY / SUPABASE_ANON_KEY.");
+  console.error("Missing SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY / SUPABASE_ANON_KEY.");
   process.exit(1);
 }
 
 const FETCH_TIMEOUT_MS = Number(process.env.FETCH_TIMEOUT_MS || 22000);
 const MAX_RETRIES = Number(process.env.FETCH_RETRIES || 2);
-const DEFAULT_USER_AGENT =
-  process.env.SCANNER_USER_AGENT ||
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+const USER_AGENT = process.env.SCANNER_USER_AGENT ||
+  "Mozilla/5.0 (compatible; CGRojgarUpdateBot/1.0; +https://cg-rojgar-update.github.io/cg-rojgar-update/)";
 
-const insecureLegacyAgent = new https.Agent({
-  rejectUnauthorized: false,
-  keepAlive: true,
-  secureOptions:
-    (crypto.constants.SSL_OP_LEGACY_SERVER_CONNECT || 0) |
-    (crypto.constants.SSL_OP_ALLOW_UNSAFE_LEGACY_RENEGOTIATION || 0),
-});
-
-const sbHeaders = {
+const headers = {
   apikey: SUPABASE_KEY,
   Authorization: `Bearer ${SUPABASE_KEY}`,
   "Content-Type": "application/json",
   Prefer: "return=representation",
 };
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function decodeEntities(value = "") {
+  return String(value)
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&#039;|&apos;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, " ")
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
 }
 
 function cleanText(html = "") {
-  return html
+  return decodeEntities(String(html)
     .replace(/<script[\s\S]*?<\/script>/gi, " ")
     .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&#039;|&apos;/gi, "'")
-    .replace(/&quot;/gi, '"')
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<[^>]+>/g, " "))
     .replace(/\s+/g, " ")
     .trim();
 }
 
-function resolveUrl(baseUrl, href) {
-  try {
-    return new URL(href, baseUrl).toString();
-  } catch {
-    return null;
-  }
-}
-
-function makeSlug(title = "") {
-  const base = String(title)
+function makeSlug(title, url) {
+  const base = String(title || "recruitment")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 48);
-  return `${base || "cg-rojgar-update"}-${Math.random().toString(36).slice(2, 7)}`;
+    .slice(0, 42) || "recruitment";
+  const hash = crypto.createHash("sha256").update(String(url)).digest("hex").slice(0, 8);
+  return `${base}-${hash}`;
 }
 
-function detectPostType(text = "", fallback = "job") {
+function detectPostType(text = "") {
   const t = text.toLowerCase();
   if (/answer\s*key|model\s*answer|उत्तर\s*कुंजी|दावा\s*आपत्ति/.test(t)) return "answer_key";
   if (/admit\s*card|hall\s*ticket|call\s*letter|प्रवेश\s*पत्र/.test(t)) return "admit_card";
   if (/result|merit\s*list|selection\s*list|score\s*card|परिणाम|चयन\s*सूची/.test(t)) return "result";
   if (/syllabus|exam\s*pattern|पाठ्यक्रम/.test(t)) return "syllabus";
-  return fallback || "job";
+  return "job";
 }
 
 function selectWritingStyle(postType) {
-  const map = {
+  return ({
     job: "detailed_professional",
     result: "exam_oriented_informative",
     admit_card: "step_by_step_guide",
     answer_key: "question_answer",
     syllabus: "simple_hindi_explainer",
-  };
-  return map[postType] || "detailed_professional";
+  })[postType] || "detailed_professional";
 }
 
-function normalizeBoard(rawBoard = "", postType = "job") {
-  if (["result", "admit_card", "answer_key"].includes(postType)) return "admit_result";
-  const b = String(rawBoard || "").trim().toLowerCase();
-  if (["cg_govt", "samvida", "central", "private", "admit_result"].includes(b)) return b;
-  if (b === "admitresult") return "admit_result";
-  return "cg_govt";
+function sourceBoard(source, postType, title) {
+  if (postType !== "job") return "admit_result";
+  const category = String(source.category || source.board || "").toLowerCase().trim();
+  const name = String(source.name || "").toLowerCase();
+  if (/samvida|contract|संविदा/.test(category) || /nhm|samvida|संविदा/.test(name)) return "samvida";
+  if (/private|निजी/.test(category) || /apna|ncs|national career|indeed|naukri|workindia/.test(name)) return "private";
+  if (/central|all india|national/.test(category) || /upsc|ssc|railway|india post|employment news/.test(name)) return "central";
+  if (/cg_govt|state|chhattisgarh|छत्तीसगढ़/.test(category)) return "cg_govt";
+  return null; // Unknown source classification must not silently become CG Govt.
 }
 
-function extractCandidateLinks(html, baseUrl) {
+const CG_LOCATIONS = /\b(raipur|bilaspur|durg|bhilai|korba|raigarh|jagdalpur|bastar|sukma|kanker|kondagaon|dhamtari|mahasamund|rajnandgaon|balod|bemetara|kawardha|kabirdham|mungeli|janjgir|champa|surajpur|surguja|ambikapur|jashpur|gariaband|balodabazar|baloda bazar|manendragarh|mohla|khairagarh|chhattisgarh|chattisgarh|छत्तीसगढ़|रायपुर|बिलासपुर|दुर्ग|भिलाई|कोरबा|जगदलपुर)\b/i;
+
+const GENERIC_PATH = /\/(jobs-in-[^/]+|[^/]*jobs?[-_](?:in|for)[^/]*|full[_-]?time[-_]?jobs|part[_-]?time[-_]?jobs|female[-_]?jobs|women[-_]?jobs|freshers[-_]?jobs|work[-_]?from[-_]?home[-_]?jobs|career[-_]?center|job[-_]?fairs?|tenders?|recruitmentrules|gazzette?notifications|all-notification|question-papers?)(?:\/|$)/i;
+const GENERIC_TITLE = /^(jobs?|vacancies|career|careers|recruitment|notifications?|सूचनाएँ?|नोटिस|tenders?|question papers?|provisional answer key|job fairs?|find candidates|post new jobs|find career center)$/i;
+const EXCLUDE_TERMS = /\b(tender|e-?tender|security audit|audit report|newsletter|competition|letter writing|gazette|recruitment rules|career center|job fair|training document|blacklisted entities|question papers?)\b/i;
+function inferCgDistrict(text = "") {
+  const t = String(text).toLowerCase();
+  const map = [
+    ["Bhilai", "Durg"], ["Durg", "Durg"], ["Raipur", "Raipur"],
+    ["Bilaspur", "Bilaspur"], ["Korba", "Korba"], ["Raigarh", "Raigarh"],
+    ["Jagdalpur", "Bastar"], ["Bastar", "Bastar"], ["Sukma", "Sukma"],
+    ["Kanker", "Kanker"], ["Kondagaon", "Kondagaon"], ["Dhamtari", "Dhamtari"],
+    ["Mahasamund", "Mahasamund"], ["Rajnandgaon", "Rajnandgaon"], ["Balod", "Balod"],
+    ["Bemetara", "Bemetara"], ["Kawardha", "Kabirdham"], ["Kabirdham", "Kabirdham"],
+    ["Mungeli", "Mungeli"], ["Janjgir", "Janjgir-Champa"], ["Champa", "Janjgir-Champa"],
+    ["Surajpur", "Surajpur"], ["Ambikapur", "Surguja"], ["Surguja", "Surguja"],
+    ["Jashpur", "Jashpur"], ["Gariaband", "Gariaband"], ["Balodabazar", "Baloda Bazar"],
+    ["Baloda Bazar", "Baloda Bazar"], ["Manendragarh", "Manendragarh-Chirmiri-Bharatpur"],
+    ["Khairagarh", "Khairagarh-Chhuikhadan-Gandai"],
+  ];
+  for (const [city, district] of map) {
+    if (t.includes(city.toLowerCase())) return district;
+  }
+  return null;
+}
+
+const VACANCY_TERMS = /\b(recruitment|vacancy|vacancies|bharti|appointment|advertisement|notification|walk.?in|apply online|application form|shortlisted|merit list|admit card|hall ticket|answer key|result|syllabus|selection list)\b|भर्ती|रिक्ति|विज्ञापन|नियुक्ति|प्रवेश पत्र|परिणाम|मेरिट सूची|उत्तर कुंजी/i;
+
+function extractCandidateLinks(html, baseUrl, source) {
   const results = [];
   const seen = new Set();
   const anchorRegex = /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
-
+  const baseHost = new URL(baseUrl).hostname.replace(/^www\./, "");
   let match;
+
   while ((match = anchorRegex.exec(html)) !== null) {
-    const rawHref = match[1]?.trim();
-    const rawLabel = cleanText(match[2] || "");
-    if (
-      !rawHref ||
-      rawHref.startsWith("javascript:") ||
-      rawHref.startsWith("mailto:") ||
-      rawHref.startsWith("tel:") ||
-      rawHref.startsWith("#")
-    ) {
-      continue;
-    }
+    const rawHref = decodeEntities(match[1] || "").trim();
+    const title = cleanText(match[2] || "").slice(0, 240);
+    if (!rawHref || !title || title.length < 8 || GENERIC_TITLE.test(title)) continue;
+    if (/^(javascript:|mailto:|tel:|#)/i.test(rawHref)) continue;
 
-    const fullUrl = resolveUrl(baseUrl, rawHref);
-    if (!fullUrl || seen.has(fullUrl)) continue;
+    let url;
+    try { url = new URL(rawHref, baseUrl); } catch { continue; }
+    if (!/^https?:$/.test(url.protocol)) continue;
+    if (url.hostname.replace(/^www\./, "") !== baseHost) continue;
+    url.hash = "";
+    const fullUrl = url.toString();
+    if (seen.has(fullUrl) || GENERIC_PATH.test(url.pathname)) continue;
 
-    const combined = `${rawLabel} ${fullUrl}`.toLowerCase();
-    const looksRelevant =
-      /recruit|vacancy|bharti|job|notification|admit|result|syllabus|answer|exam|samvida|rojgar|career|tender|walk.?in|pdf/.test(
-        combined
-      );
+    const combined = `${title} ${url.pathname}`.replace(/[_-]+/g, " ");
+    if (EXCLUDE_TERMS.test(combined) || !VACANCY_TERMS.test(combined)) continue;
 
-    if (looksRelevant && rawLabel.length >= 6) {
-      seen.add(fullUrl);
-      results.push({
-        title: rawLabel.slice(0, 240),
-        apply_url: fullUrl,
-        source_url: fullUrl,
-      });
-    }
+    const postType = detectPostType(combined);
+    const board = sourceBoard(source, postType, title);
+    if (!board) continue;
+
+    // Private listings are accepted only when the individual link itself identifies a CG location.
+    if (board === "private" && !CG_LOCATIONS.test(combined)) continue;
+
+    // Generic category/search pages are not individual job notifications.
+    if (/\/(jobs?|search|category|categories|career|careers)\/?$/i.test(url.pathname)) continue;
+
+    seen.add(fullUrl);
+    results.push({ title, url: fullUrl, postType, board });
   }
   return results.slice(0, 30);
 }
 
-function fetchViaHttpsAgent(targetUrl, timeoutMs = FETCH_TIMEOUT_MS, maxRedirects = 5) {
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (payload) => {
-      if (!settled) {
-        settled = true;
-        resolve(payload);
-      }
-    };
-
-    const requestOnce = (currentUrl, redirectsLeft) => {
-      let parsed;
-      try {
-        parsed = new URL(currentUrl);
-      } catch {
-        return finish({ ok: false, bodyText: "", error: "Invalid URL" });
-      }
-
-      const options = {
-        protocol: parsed.protocol,
-        hostname: parsed.hostname,
-        port: parsed.port || (parsed.protocol === "https:" ? 443 : 80),
-        path: `${parsed.pathname || "/"}${parsed.search || ""}`,
-        method: "GET",
-        agent: parsed.protocol === "https:" ? insecureLegacyAgent : undefined,
+async function fetchPage(url) {
+  let lastError = "Unknown fetch error";
+  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+    try {
+      const response = await fetch(url, {
         headers: {
-          "User-Agent": DEFAULT_USER_AGENT,
+          "User-Agent": USER_AGENT,
           Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
           "Accept-Language": "hi-IN,hi;q=0.9,en-US;q=0.8,en;q=0.7",
-          Connection: "close",
         },
-      };
-
-      const req = https.request(options, (res) => {
-        const status = res.statusCode || 0;
-        const location = res.headers?.location;
-
-        if ([301, 302, 303, 307, 308].includes(status) && location && redirectsLeft > 0) {
-          res.resume();
-          const nextUrl = resolveUrl(currentUrl, location);
-          if (nextUrl) {
-            requestOnce(nextUrl, redirectsLeft - 1);
-            return;
-          }
+        redirect: "follow",
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
+      if (!response.ok) {
+        lastError = `HTTP ${response.status}`;
+        if (response.status === 403 || response.status === 404) break;
+      } else {
+        const contentType = response.headers.get("content-type") || "";
+        if (!/text\/html|application\/xhtml\+xml|application\/xml/i.test(contentType)) {
+          return { ok: false, error: `Unsupported content type: ${contentType || "unknown"}` };
         }
-
-        let raw = "";
-        res.setEncoding("utf8");
-        res.on("data", (chunk) => {
-          raw += chunk;
-        });
-        res.on("end", () => {
-          if (status >= 200 && status < 300) {
-            finish({ ok: true, bodyText: raw, error: null });
-          } else {
-            finish({
-              ok: false,
-              bodyText: "",
-              error: `HTTP ${status} ${res.statusMessage || ""}`.trim(),
-            });
-          }
-        });
-      });
-
-      req.setTimeout(timeoutMs, () => {
-        req.destroy(new Error(`Timeout after ${timeoutMs}ms`));
-      });
-
-      req.on("error", (err) => {
-        const code = err?.code ? ` (${err.code})` : "";
-        finish({
-          ok: false,
-          bodyText: "",
-          error: `${err?.message || "Fetch error"}${code}`,
-        });
-      });
-
-      req.end();
-    };
-
-    requestOnce(targetUrl, maxRedirects);
-  });
-}
-
-async function fetchWithRetry(url) {
-  let lastResult = { ok: false, bodyText: "", error: "Unknown error" };
-  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-    const res = await fetchViaHttpsAgent(url, FETCH_TIMEOUT_MS);
-    if (res.ok) return res;
-    lastResult = res;
-    if (/HTTP 403/i.test(res.error || "")) {
-      break;
+        return { ok: true, bodyText: await response.text() };
+      }
+    } catch (error) {
+      lastError = `${error.message || "Fetch error"}${error.cause?.code ? ` (${error.cause.code})` : ""}`;
     }
-    if (attempt < MAX_RETRIES) {
-      await sleep(1200 * attempt);
-    }
+    if (attempt < MAX_RETRIES) await sleep(1000 * attempt);
   }
-  return lastResult;
+  return { ok: false, error: lastError };
 }
 
 async function sbSelect(table, query = "") {
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}${query}`, {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/${table}${query}`, {
     headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
   });
-  if (!res.ok) {
-    const txt = await res.text();
-    throw new Error(`Supabase GET ${table} failed (${res.status}): ${txt.slice(0, 200)}`);
-  }
-  return res.json();
+  if (!response.ok) throw new Error(`Supabase GET ${table} failed (${response.status}): ${(await response.text()).slice(0, 240)}`);
+  return response.json();
 }
 
 async function getExistingSets() {
-  const existingUrls = new Set();
-  const existingTitles = new Set();
-  try {
-    const data = await sbSelect(
-      "jobs",
-      "?select=title,source_url,official_url,notification_pdf_url&limit=5000"
-    );
-    for (const row of data || []) {
-      if (row.source_url) existingUrls.add(String(row.source_url).trim());
-      if (row.official_url) existingUrls.add(String(row.official_url).trim());
-      if (row.notification_pdf_url) existingUrls.add(String(row.notification_pdf_url).trim());
-      if (row.title) existingTitles.add(String(row.title).toLowerCase().replace(/\s+/g, " ").trim());
+  const urls = new Set();
+  const titles = new Set();
+  const rows = await sbSelect("jobs", "?select=title,source_url,official_url,notification_pdf_url&limit=5000");
+  for (const row of rows || []) {
+    for (const value of [row.source_url, row.official_url, row.notification_pdf_url]) {
+      if (value) urls.add(String(value).trim());
     }
-  } catch (err) {
-    console.warn("⚠️ Prefetch existing jobs warning:", err.message);
+    if (row.title) titles.add(String(row.title).toLowerCase().replace(/\s+/g, " ").trim());
   }
-  return { existingUrls, existingTitles };
+  return { urls, titles };
 }
 
-async function insertJobSafe(record) {
-  const payload = { ...record };
-  for (let i = 0; i < 6; i++) {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/jobs`, {
-      method: "POST",
-      headers: sbHeaders,
-      body: JSON.stringify([payload]),
-    });
-    if (res.ok) return { ok: true };
-    const errText = await res.text();
-    if (errText.includes("23505") || /duplicate key/i.test(errText)) {
-      return { ok: false, duplicate: true };
-    }
-    const colMatch = errText.match(/column "([^"]+)"/i) || errText.match(/'([^']+)' column/i);
-    if (colMatch && colMatch[1] && colMatch[1] in payload) {
-      delete payload[colMatch[1]];
-      continue;
-    }
-    return { ok: false, duplicate: false, error: errText.slice(0, 220) };
-  }
-  return { ok: false, duplicate: false, error: "Insert retry exhausted" };
+async function insertJob(record) {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/jobs`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify([record]),
+  });
+  if (response.ok) return { ok: true };
+  const error = await response.text();
+  if (error.includes("23505") || /duplicate key/i.test(error)) return { ok: false, duplicate: true };
+  return { ok: false, error: error.slice(0, 240) };
 }
 
 async function writeScannerLog(summary) {
@@ -296,83 +225,73 @@ async function writeScannerLog(summary) {
     new_pending_count: summary.newPending,
     updated_jobs_count: 0,
     duplicates_skipped: summary.duplicatesSkipped,
-    error_message: summary.errors.length > 0 ? summary.errors.join(" | ").slice(0, 1500) : null,
+    error_message: summary.errors.length ? summary.errors.join(" | ").slice(0, 1500) : null,
   };
-  await fetch(`${SUPABASE_URL}/rest/v1/scanner_logs`, {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/scanner_logs`, {
     method: "POST",
-    headers: sbHeaders,
+    headers,
     body: JSON.stringify([payload]),
-  }).catch(() => {});
+  });
+  if (!response.ok) console.warn("Scanner log write failed:", (await response.text()).slice(0, 200));
 }
 
 async function runScanner() {
-  console.log("🚀 Starting Smooth CG Rojgar Update Job Scanner...");
-
+  console.log("Starting validated CG Rojgar Update scanner.");
   const allSources = await sbSelect("job_sources", "?select=*");
-  const enabledSources = (allSources || []).filter((s) =>
-    typeof s.is_enabled === "boolean" ? s.is_enabled : Boolean(s.enabled)
-  );
+  const enabledSources = (allSources || []).filter((source) => source.is_enabled === true);
+  console.log(`Sources enabled: ${enabledSources.length}/${allSources.length}`);
 
-  console.log(`📊 Sources summary: ${enabledSources.length} enabled out of ${allSources.length} total.`);
-
-  if (enabledSources.length === 0) {
+  if (!enabledSources.length) {
     await writeScannerLog({
-      newPending: 0,
-      duplicatesSkipped: 0,
-      enabledCount: 0,
-      totalCount: allSources.length,
-      errors: ["0 sources enabled in job_sources"],
+      newPending: 0, duplicatesSkipped: 0, enabledCount: 0,
+      errors: ["No sources enabled. No jobs were scanned or inserted."],
     });
     return;
   }
 
-  const { existingUrls, existingTitles } = await getExistingSets();
+  const { urls: existingUrls, titles: existingTitles } = await getExistingSets();
   let newPending = 0;
   let duplicatesSkipped = 0;
+  let rejectedCandidates = 0;
   const errors = [];
 
-  for (const src of enabledSources) {
-    const sourceName = src.name || src.title || `Source #${src.id}`;
-    const targetUrl = src.url || src.source_url;
-
+  for (const source of enabledSources) {
+    const name = source.name || `Source ${source.id}`;
+    const targetUrl = source.url || source.source_url;
     if (!targetUrl) {
-      errors.push(`${sourceName}: missing URL`);
+      errors.push(`${name}: missing URL`);
       continue;
     }
 
-    console.log(`🔍 Scanning: ${sourceName} (${targetUrl})`);
-    const res = await fetchWithRetry(targetUrl);
-    if (!res.ok) {
-      const msg = `${sourceName}: ${res.error}`;
-      console.error(`❌ ${msg}`);
-      errors.push(msg);
-      await sleep(500);
+    const page = await fetchPage(targetUrl);
+    if (!page.ok) {
+      errors.push(`${name}: ${page.error}`);
       continue;
     }
 
-    const candidates = extractCandidateLinks(res.bodyText, targetUrl);
-    for (const item of candidates) {
-      const normTitle = item.title.toLowerCase().replace(/\s+/g, " ").trim();
-      if (
-        existingUrls.has(item.source_url) ||
-        existingUrls.has(item.apply_url) ||
-        existingTitles.has(normTitle)
-      ) {
+    let candidates;
+    try { candidates = extractCandidateLinks(page.bodyText, targetUrl, source); }
+    catch (error) {
+      errors.push(`${name}: parsing failed: ${error.message}`);
+      continue;
+    }
+
+    console.log(`${name}: ${candidates.length} qualifying candidate links.`);
+    for (const candidate of candidates) {
+      const normalizedTitle = candidate.title.toLowerCase().replace(/\s+/g, " ").trim();
+      if (existingUrls.has(candidate.url) || existingTitles.has(normalizedTitle)) {
         duplicatesSkipped++;
         continue;
       }
 
-      const detectedType = detectPostType(`${item.title} ${item.source_url}`, src.post_type || "job");
-      const isPdf = /\.pdf(\?|$)/i.test(item.source_url);
-
-      const jobRecord = {
-        title: item.title,
-        slug: makeSlug(item.title),
-        department: src.department || sourceName,
-        district: src.district || "All Chhattisgarh",
-        board: normalizeBoard(src.board, detectedType),
-        post_type: detectedType,
-        writing_style: selectWritingStyle(detectedType),
+      const record = {
+        title: candidate.title,
+        slug: makeSlug(candidate.title, candidate.url),
+        department: source.department || name,
+        district: candidate.board === "private" ? (inferCgDistrict(`${candidate.title} ${candidate.url}`) || "All Chhattisgarh") : (candidate.board === "central" ? "All India" : (source.district || "All Chhattisgarh")),
+        board: candidate.board,
+        post_type: candidate.postType,
+        writing_style: selectWritingStyle(candidate.postType),
         posts: "Not Verified",
         qualification: "Not Verified",
         salary: "Not Verified",
@@ -380,44 +299,35 @@ async function runScanner() {
         application_fee: "Not Verified",
         selection_process: "Not Verified",
         required_documents: "Not Verified",
-        notification_pdf_url: isPdf ? item.source_url : null,
-        summary: `${item.title} — ${sourceName} से प्राप्त आधिकारिक लिंक। Admin सत्यापन के बाद विस्तृत विवरण प्रकाशित होगा।`,
-        details: `स्रोत विभाग: ${sourceName}\nआधिकारिक लिंक: ${item.apply_url}\nनोट: किसी भी जानकारी का अनुमान नहीं लगाया गया है; प्रकाशित करने से पहले आधिकारिक PDF से पुष्टि करें।`,
-        official_url: item.apply_url,
-        source_name: sourceName,
-        source_url: item.source_url,
-        fact_check_status: "pending_verification",
+        notification_pdf_url: /\.pdf(?:[?#]|$)/i.test(candidate.url) ? candidate.url : null,
+        summary: `${candidate.title} — ${name} से प्राप्त संभावित सूचना। पद, तिथि और पात्रता की पुष्टि Admin द्वारा आधिकारिक अधिसूचना से की जानी बाकी है।`,
+        details: `स्रोत: ${name}\nस्रोत लिंक: ${candidate.url}\nसत्यापन स्थिति: Admin Review आवश्यक। Scanner ने पदों की संख्या, योग्यता, वेतन या अंतिम तिथि का अनुमान नहीं लगाया है।`,
+        official_url: candidate.url,
+        source_name: name,
+        source_url: candidate.url,
         status: "pending",
       };
 
-      const ins = await insertJobSafe(jobRecord);
-      if (ins.ok) {
-        existingUrls.add(item.source_url);
-        existingTitles.add(normTitle);
+      const inserted = await insertJob(record);
+      if (inserted.ok) {
+        existingUrls.add(candidate.url);
+        existingTitles.add(normalizedTitle);
         newPending++;
-      } else if (ins.duplicate) {
+      } else if (inserted.duplicate) {
         duplicatesSkipped++;
       } else {
-        errors.push(`${sourceName}: ${ins.error}`);
+        errors.push(`${name}: insert failed: ${inserted.error}`);
       }
     }
-
-    await sleep(600);
+    await sleep(400);
   }
 
-  console.log(
-    `✅ Scan finished. New Pending: ${newPending} | Duplicates Skipped: ${duplicatesSkipped} | Errors: ${errors.length}`
-  );
-  await writeScannerLog({
-    newPending,
-    duplicatesSkipped,
-    enabledCount: enabledSources.length,
-    totalCount: allSources.length,
-    errors,
-  });
+  console.log(`Done. New pending=${newPending}; duplicates=${duplicatesSkipped}; errors=${errors.length}; generic/invalid links excluded by filters.`);
+  await writeScannerLog({ newPending, duplicatesSkipped, enabledCount: enabledSources.length, errors });
 }
 
-runScanner().catch((err) => {
-  console.error("💥 Fatal scanner error:", err);
+runScanner().catch(async (error) => {
+  console.error("Fatal scanner error:", error);
   process.exit(1);
 });
+                         
