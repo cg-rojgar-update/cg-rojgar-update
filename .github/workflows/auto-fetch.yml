@@ -24,14 +24,15 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Install dependencies
+      - name: Install dependencies (if package.json exists)
         run: |
           if [ -f package-lock.json ]; then
             npm ci
           elif [ -f package.json ]; then
             npm install --no-audit --no-fund
+          else
+            echo "No package.json found, skipping npm install."
           fi
-          npm install --no-save @supabase/supabase-js
 
       - name: Run CG & Central Job Sync + Telegram Alert
         env:
@@ -39,6 +40,7 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          FETCH_TIMEOUT_MS: "12000"
+          FETCH_TIMEOUT_MS: "22000"
+          FETCH_RETRIES: "2"
         run: node scripts/fetch-jobs.mjs
         
