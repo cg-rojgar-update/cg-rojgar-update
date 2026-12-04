@@ -4,11 +4,11 @@ const SUPABASE_URL = rawSupabaseUrl.startsWith("http")
   : "https://banhhxxfsjfuqpdftaqx.supabase.co";
 const SERVICE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
 const GEMINI_API_KEY = String(process.env.GEMINI_API_KEY || "").trim();
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+const PREFERRED_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const AUTO_PUBLISH_GK = process.env.AUTO_PUBLISH_GK !== "false";
 
-if (!SUPABASE_URL || !SERVICE_KEY || !GEMINI_API_KEY) {
-  console.error("Missing SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, or GEMINI_API_KEY.");
+if (!SUPABASE_URL || !SERVICE_KEY || !GEMINI_API_KEY || GEMINI_API_KEY.includes("secrets.")) {
+  console.error("Missing or invalid SUPABASE_SERVICE_ROLE_KEY or GEMINI_API_KEY (check '$' in workflow file).");
   process.exit(1);
 }
 
@@ -52,42 +52,85 @@ function safeParseJson(rawText) {
   }
 }
 
-async function askGeminiJson(prompt) {
-  const modelsToTry = [...new Set([GEMINI_MODEL, "gemini-3.5-flash-lite", "gemini-3.8-flash"])];
-  let lastErr = "";
+let resolvedActiveModel = null;
 
-  for (const modelName of modelsToTry) {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": GEMINI_API_KEY,
-        },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.65,
-            maxOutputTokens: 4096,
-            responseMimeType: "application/json",
-          },
-        }),
-      }
-    );
+async function resolveWorkingGeminiModel() {
+  if (resolvedActiveModel) return resolvedActiveModel;
 
-    if (!res.ok) {
-      lastErr = `${modelName} HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`;
-      console.warn(lastErr);
-      continue;
-    }
-
-    const data = await res.json();
-    const raw = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "[]";
-    return safeParseJson(raw);
+  // Query Google API for all available models on this API key
+  const listRes = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(GEMINI_API_KEY)}`
+  );
+  if (!listRes.ok) {
+    const errBody = await listRes.text();
+    throw new Error(`Gemini API Key / ListModels failed (${listRes.status}): ${errBody}`);
   }
 
-  throw new Error(`All Gemini models failed. Last error: ${lastErr}`);
+  const listData = await listRes.json();
+  const validModels = (listData.models || [])
+    .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
+    .map((m) => String(m.name || "").replace(/^models\//, ""));
+
+  console.log("Available Gemini models for your API key:", validModels.join(", "));
+
+  const preferredOrder = [
+    PREFERRED_MODEL,
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-3.0-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.0-flash",
+    "gemini-1.5-flash",
+  ];
+
+  for (const candidate of preferredOrder) {
+    if (validModels.includes(candidate)) {
+      resolvedActiveModel = candidate;
+      break;
+    }
+  }
+
+  if (!resolvedActiveModel) {
+    resolvedActiveModel = validModels.find((m) => m.includes("flash")) || validModels[0];
+  }
+
+  if (!resolvedActiveModel) {
+    throw new Error("No generateContent model available for this GEMINI_API_KEY.");
+  }
+
+  console.log(`✅ Selected active Gemini model: ${resolvedActiveModel}`);
+  return resolvedActiveModel;
+}
+
+async function askGeminiJson(prompt) {
+  const modelName = await resolveWorkingGeminiModel();
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": GEMINI_API_KEY,
+      },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.65,
+          maxOutputTokens: 4096,
+          responseMimeType: "application/json",
+        },
+      }),
+    }
+  );
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Gemini HTTP ${res.status} on ${modelName}: ${errText}`);
+  }
+
+  const data = await res.json();
+  const raw = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "[]";
+  return safeParseJson(raw);
 }
 
 async function getExistingQuestionsSet() {
@@ -275,6 +318,6 @@ async function run() {
 }
 
 run().catch((err) => {
-  console.error("Fatal GK Generator error:", err);
+  console.error("Fatal GK Generator error:", err.message || err);
   process.exit(1);
 });
