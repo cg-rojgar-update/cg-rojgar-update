@@ -1,6 +1,9 @@
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const rawSupabaseUrl = String(process.env.SUPABASE_URL || "").trim();
+const SUPABASE_URL = rawSupabaseUrl.startsWith("http")
+  ? rawSupabaseUrl
+  : "https://banhhxxfsjfuqpdftaqx.supabase.co";
+const SERVICE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+const GEMINI_API_KEY = String(process.env.GEMINI_API_KEY || "").trim();
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const AUTO_PUBLISH_GK = process.env.AUTO_PUBLISH_GK !== "false";
 
