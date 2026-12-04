@@ -29,27 +29,72 @@ function getIstDate() {
   return `${parts.find((p) => p.type === "year").value}-${parts.find((p) => p.type === "month").value}-${parts.find((p) => p.type === "day").value}`;
 }
 
+// Text me se pehli poori JSON value (object/array) nikalta hai, strings ka dhyan rakhte hue.
+function extractFirstJsonValue(txt) {
+  const start = txt.search(/[\[{]/);
+  if (start === -1) return null;
+  let depth = 0, inStr = false, esc = false;
+  for (let i = start; i < txt.length; i++) {
+    const c = txt[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === "\\") esc = true;
+      else if (c === '"') inStr = false;
+      continue;
+    }
+    if (c === '"') inStr = true;
+    else if (c === "[" || c === "{") depth++;
+    else if (c === "]" || c === "}") {
+      depth--;
+      if (depth === 0) return txt.slice(start, i + 1);
+    }
+  }
+  return txt.slice(start); // adhura (truncate) JSON
+}
+
+// Adhure array se sirf poore objects bachata hai
+function salvageObjects(txt) {
+  const out = [];
+  let depth = 0, inStr = false, esc = false, objStart = -1;
+  for (let i = 0; i < txt.length; i++) {
+    const c = txt[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === "\\") esc = true;
+      else if (c === '"') inStr = false;
+      continue;
+    }
+    if (c === '"') inStr = true;
+    else if (c === "{") { if (depth === 1) objStart = i; depth++; }
+    else if (c === "[") depth++;
+    else if (c === "}" || c === "]") {
+      depth--;
+      if (c === "}" && depth === 1 && objStart !== -1) {
+        try { out.push(JSON.parse(txt.slice(objStart, i + 1))); } catch {}
+        objStart = -1;
+      }
+    }
+  }
+  return out;
+}
+
 function safeParseJson(rawText) {
-  let txt = String(rawText || "").replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim();
-  const firstArr = txt.indexOf("[");
-  const lastArr = txt.lastIndexOf("]");
-  const firstObj = txt.indexOf("{");
-  const lastObj = txt.lastIndexOf("}");
-
-  if (firstArr !== -1 && (firstObj === -1 || firstArr < firstObj) && lastArr > firstArr) {
-    txt = txt.slice(firstArr, lastArr + 1);
-  } else if (firstObj !== -1 && lastObj > firstObj) {
-    txt = txt.slice(firstObj, lastObj + 1);
+  const txt = String(rawText || "").replace(/```(?:json)?/gi, "").trim();
+  const chunk = extractFirstJsonValue(txt);
+  if (!chunk) throw new Error("Gemini ne JSON nahi diya");
+  const attempts = [
+    chunk,
+    chunk.replace(/,\s*([}\]])/g, "$1"),
+    chunk.replace(/,\s*([}\]])/g, "$1").replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":'),
+  ];
+  for (const a of attempts) {
+    try { return JSON.parse(a); } catch {}
   }
-
-  try {
-    return JSON.parse(txt);
-  } catch {
-    const repaired = txt
-      .replace(/,\s*([}\]])/g, "$1")
-      .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":');
-    return JSON.parse(repaired);
+  if (chunk.trim().startsWith("[")) {
+    const rescued = salvageObjects(chunk);
+    if (rescued.length) return rescued;
   }
+  throw new Error("JSON parse nahi ho paya");
 }
 
 let resolvedActiveModel = null;
@@ -115,7 +160,7 @@ async function askGeminiJson(prompt) {
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
           temperature: 0.65,
-          maxOutputTokens: 4096,
+          maxOutputTokens: 8192,
           responseMimeType: "application/json",
         },
       }),
@@ -170,7 +215,11 @@ async function generateCategoryMcqs(category, label, count, existingSet, todayIs
   }
 ]`;
 
-  const items = await askGeminiJson(prompt);
+  let items;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try { items = await askGeminiJson(prompt); break; }
+    catch (err) { console.warn(`${category}: attempt ${attempt} failed: ${err.message}`); }
+  }
   if (!Array.isArray(items)) return [];
 
   const validRows = [];
@@ -320,3 +369,4 @@ run().catch((err) => {
   console.error("Fatal GK Generator error:", err.message || err);
   process.exit(1);
 });
+      
