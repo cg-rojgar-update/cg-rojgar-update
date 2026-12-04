@@ -2,8 +2,6 @@ const SUPABASE_URL = process.env.SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-
-// Direct live karne ke liye "true" rakhein
 const AUTO_PUBLISH_GK = process.env.AUTO_PUBLISH_GK !== "false";
 
 if (!SUPABASE_URL || !SERVICE_KEY || !GEMINI_API_KEY) {
@@ -28,11 +26,34 @@ function getIstDate() {
   return `${parts.find((p) => p.type === "year").value}-${parts.find((p) => p.type === "month").value}-${parts.find((p) => p.type === "day").value}`;
 }
 
+function safeParseJson(rawText) {
+  let txt = String(rawText || "").replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim();
+  const firstArr = txt.indexOf("[");
+  const lastArr = txt.lastIndexOf("]");
+  const firstObj = txt.indexOf("{");
+  const lastObj = txt.lastIndexOf("}");
+
+  if (firstArr !== -1 && (firstObj === -1 || firstArr < firstObj) && lastArr > firstArr) {
+    txt = txt.slice(firstArr, lastArr + 1);
+  } else if (firstObj !== -1 && lastObj > firstObj) {
+    txt = txt.slice(firstObj, lastObj + 1);
+  }
+
+  try {
+    return JSON.parse(txt);
+  } catch {
+    const repaired = txt
+      .replace(/,\s*([}\]])/g, "$1")
+      .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":');
+    return JSON.parse(repaired);
+  }
+}
+
 async function askGeminiJson(prompt) {
-  const modelsToTry = [GEMINI_MODEL, "gemini-3.5-flash-lite", "gemini-3.8-flash"];
+  const modelsToTry = [...new Set([GEMINI_MODEL, "gemini-3.5-flash-lite", "gemini-3.8-flash"])];
   let lastErr = "";
 
-  for (const modelName of [...new Set(modelsToTry)]) {
+  for (const modelName of modelsToTry) {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
       {
@@ -44,7 +65,7 @@ async function askGeminiJson(prompt) {
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: {
-            temperature: 0.75,
+            temperature: 0.65,
             maxOutputTokens: 4096,
             responseMimeType: "application/json",
           },
@@ -60,22 +81,10 @@ async function askGeminiJson(prompt) {
 
     const data = await res.json();
     const raw = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "[]";
-    const cleaned = raw.replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim();
-    return JSON.parse(cleaned);
+    return safeParseJson(raw);
   }
 
   throw new Error(`All Gemini models failed. Last error: ${lastErr}`);
-}
-  );
-
-  if (!res.ok) {
-    throw new Error(`Gemini HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  }
-
-  const data = await res.json();
-  const raw = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "[]";
-  const cleaned = raw.replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim();
-    throw new Error(`All Gemini models failed. Last error: ${lastErr}`);
 }
 
 async function getExistingQuestionsSet() {
@@ -95,29 +104,26 @@ async function getExistingQuestionsSet() {
 
 async function generateCategoryMcqs(category, label, count, existingSet, todayIst) {
   const prompt = `आप CGPSC और CG Vyapam परीक्षा विशेषज्ञ हैं।
-"${label}" विषय पर ${count} उच्च-स्तरीय, प्रामाणिक और परीक्षा-उपयोगी बहुविकल्पीय प्रश्न (MCQs) हिंदी और English दोनों भाषाओं में बनाएं।
-
-केवल एक JSON Array लौटाएं जिसमें प्रत्येक ऑब्जेक्ट का सटीक स्ट्रक्चर यह हो:
-{
-  "subject": "उप-विषय का नाम (जैसे CG Geography, Indian Polity, National CA)",
-  "question_hi": "हिंदी में प्रश्न",
-  "question_en": "Question in English",
-  "option_a_hi": "विकल्प A हिंदी",
-  "option_b_hi": "विकल्प B हिंदी",
-  "option_c_hi": "विकल्प C हिंदी",
-  "option_d_hi": "विकल्प D हिंदी",
-  "option_a_en": "Option A English",
-  "option_b_en": "Option B English",
-  "option_c_en": "Option C English",
-  "option_d_en": "Option D English",
-  "correct_option": 0,
-  "explanation_hi": "सही उत्तर की संक्षिप्त व्याख्या हिंदी में",
-  "explanation_en": "Brief explanation in English"
-}
-
-नियम:
-- correct_option केवल 0, 1, 2, या 3 (0=A, 1=B, 2=C, 3=D) होना चाहिए।
-- सभी तथ्य 100% सही और सत्यापित होने चाहिए। कोई भी अधूरा या अस्पष्ट प्रश्न न बनाएं।`;
+"${label}" विषय पर ${count} परीक्षा-उपयोगी बहुविकल्पीय प्रश्न (MCQs) हिंदी और English दोनों में बनाएं।
+केवल valid JSON Array लौटाएं (सभी keys और string values double quotes में हों):
+[
+  {
+    "subject": "Topic Name",
+    "question_hi": "हिंदी में प्रश्न",
+    "question_en": "Question in English",
+    "option_a_hi": "विकल्प A",
+    "option_b_hi": "विकल्प B",
+    "option_c_hi": "विकल्प C",
+    "option_d_hi": "विकल्प D",
+    "option_a_en": "Option A",
+    "option_b_en": "Option B",
+    "option_c_en": "Option C",
+    "option_d_en": "Option D",
+    "correct_option": 0,
+    "explanation_hi": "व्याख्या हिंदी में",
+    "explanation_en": "Explanation in English"
+  }
+]`;
 
   const items = await askGeminiJson(prompt);
   if (!Array.isArray(items)) return [];
@@ -165,21 +171,20 @@ async function generateDailyStudyNote(todayIst) {
   ];
   const topic = topics[new Date().getDate() % topics.length];
 
-  const prompt = `CGPSC और CG Vyapam के छात्रों के लिए "${topic}" विषय पर संक्षिप्त, सटीक और परीक्षा-उपयोगी स्टडी नोट्स हिंदी और English दोनों में लिखें।
-केवल JSON ऑब्जेक्ट लौटाएं:
+  const prompt = `CGPSC और CG Vyapam के छात्रों के लिए "${topic}" विषय पर परीक्षा-उपयोगी स्टडी नोट्स हिंदी और English दोनों में लिखें।
+केवल valid JSON ऑब्जेक्ट लौटाएं:
 {
   "subject": "विषय का नाम",
   "title_hi": "हिंदी शीर्षक",
   "title_en": "English Title",
-  "content_hi": "हिंदी में 250-350 शब्दों के मुख्य बिंदु (बुलेट पॉइंट्स में)",
-  "content_en": "English summary points (200-300 words)"
+  "content_hi": "हिंदी में 250 शब्दों के मुख्य बिंदु",
+  "content_en": "English summary points (200 words)"
 }`;
 
   try {
     const note = await askGeminiJson(prompt);
     if (!note?.title_hi || !note?.content_hi) return null;
 
-    // Pehla active module ID lein taaki foreign key valid rahe
     let moduleId = null;
     const modRes = await fetch(
       `${SUPABASE_URL}/rest/v1/education_modules?select=id&is_active=eq.true&limit=1`,
@@ -211,12 +216,11 @@ async function generateDailyStudyNote(todayIst) {
 async function run() {
   const todayIst = getIstDate();
   console.log(`Starting Daily AI GK & Quiz Generator for IST Date: ${todayIst}...`);
-
   const existingSet = await getExistingQuestionsSet();
 
   const cgQuestions = await generateCategoryMcqs(
     "cg_gk",
-    "Chhattisgarh General Knowledge (छत्तीसगढ़ सामान्य ज्ञान - भूगोल, इतिहास, संस्कृति, जिले)",
+    "Chhattisgarh General Knowledge (छत्तीसगढ़ सामान्य ज्ञान)",
     15,
     existingSet,
     todayIst
@@ -225,7 +229,7 @@ async function run() {
 
   const indiaQuestions = await generateCategoryMcqs(
     "india_gk",
-    "India General Knowledge (भारतीय संविधान, इतिहास, भूगोल, सामान्य विज्ञान, कंप्यूटर)",
+    "India General Knowledge (भारतीय संविधान, इतिहास, भूगोल, विज्ञान, कंप्यूटर)",
     15,
     existingSet,
     todayIst
@@ -234,7 +238,7 @@ async function run() {
 
   const caQuestions = await generateCategoryMcqs(
     "current_affairs",
-    "Chhattisgarh & National Current Affairs 2026 (समसामयिकी, योजनाएं, पुरस्कार, नियुक्तियां)",
+    "Chhattisgarh & National Current Affairs 2026",
     15,
     existingSet,
     todayIst
