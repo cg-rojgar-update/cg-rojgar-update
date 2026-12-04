@@ -57,7 +57,6 @@ let resolvedActiveModel = null;
 async function resolveWorkingGeminiModel() {
   if (resolvedActiveModel) return resolvedActiveModel;
 
-  // Query Google API for all available models on this API key
   const listRes = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(GEMINI_API_KEY)}`
   );
