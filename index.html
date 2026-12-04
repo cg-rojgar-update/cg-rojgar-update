@@ -3028,5 +3028,117 @@
 
     document.addEventListener("keydown", e => { if (e.key === "Escape") { closeJobModal(); closeSocialModal(); } });
   </script>
+  <!-- =====================================================================
+  STEP A: Apne index.html me "Export jobs.json" button ke paas ye 2 buttons jodein
+====================================================================== -->
+<button type="button" onclick="triggerGitHubWorkflow('auto-fetch.yml', this, 'Auto Job Scan')" class="bg-amber-500 hover:bg-amber-400 text-navy-950 text-xs font-extrabold px-4 py-2.5 rounded-xl shadow flex items-center gap-1.5 transition"><i class="fa-solid fa-radar"></i> Run Auto Job Scan</button>
+<button type="button" onclick="triggerGitHubWorkflow('telegram-auto-post.yml', this, 'Telegram Post')" class="bg-sky-500 hover:bg-sky-400 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow flex items-center gap-1.5 transition"><i class="fa-brands fa-telegram"></i> Run Telegram Post</button>
+
+
+<!-- =====================================================================
+  STEP B: <div id="adminAuthenticatedWorkspace" class="hidden space-y-6"> ke turant andar ye box paste karein
+====================================================================== -->
+<div class="bg-slate-900 text-white rounded-2xl border-2 border-indigo-500/40 p-4 sm:p-5 shadow-md space-y-3">
+  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+    <div>
+      <h3 class="text-sm sm:text-base font-extrabold text-amber-300 flex items-center gap-2">
+        <i class="fa-solid fa-bolt"></i> GitHub Automation Direct Control (No Workflow Tab Needed)
+      </h3>
+      <p class="text-[11px] text-slate-300">एक बार अपना GitHub Personal Access Token (PAT) सेव करें, फिर सीधे यहीं से Job Scanner और Single Telegram Post चलाएं।</p>
+    </div>
+    <span id="ghTokenBadge" class="text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30">Token Not Saved</span>
+  </div>
+  <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+    <input type="text" id="ghRepoSlugInput" value="cg-rojgar-update/cg-rojgar-update.github.io" placeholder="owner/repo" class="sm:col-span-4 px-3 py-2 text-xs bg-slate-800 border border-slate-700 rounded-xl text-white font-semibold" />
+    <input type="password" id="ghPatTokenInput" placeholder="ghp_xxxxxxxxxxxx (GitHub Token with workflow scope)" class="sm:col-span-5 px-3 py-2 text-xs bg-slate-800 border border-slate-700 rounded-xl text-white" />
+    <button type="button" onclick="saveGitHubTokenConfig()" class="sm:col-span-3 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold py-2 px-3 rounded-xl transition">
+      <i class="fa-solid fa-key mr-1"></i> Save Token
+    </button>
+  </div>
+  <div class="flex flex-wrap items-center gap-2.5 pt-1">
+    <button type="button" onclick="triggerGitHubWorkflow('auto-fetch.yml', this, 'Auto Job Scan')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow flex items-center gap-1.5 transition">
+      <i class="fa-solid fa-magnifying-glass-chart"></i> 1. Auto Job Scan चलाएं (auto-fetch)
+    </button>
+    <button type="button" onclick="triggerGitHubWorkflow('telegram-auto-post.yml', this, 'Telegram Single Post')" class="bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow flex items-center gap-1.5 transition">
+      <i class="fa-brands fa-telegram"></i> 2. Telegram Single Post भेजें
+    </button>
+    <span id="ghWorkflowLiveMsg" class="text-xs font-bold text-emerald-300"></span>
+  </div>
+</div>
+
+
+<!-- =====================================================================
+  STEP C: <script> ke andar sendDirectTelegramPost() ke niche ye functions paste karein aur DOMContentLoaded me initGitHubWorkflowUI() call karein
+====================================================================== -->
+<script>
+function initGitHubWorkflowUI() {
+  const savedRepo = localStorage.getItem("cg_gh_repo") || "cg-rojgar-update/cg-rojgar-update.github.io";
+  const savedToken = localStorage.getItem("cg_gh_pat") || "";
+  const repoEl = document.getElementById("ghRepoSlugInput");
+  const tokenEl = document.getElementById("ghPatTokenInput");
+  const badgeEl = document.getElementById("ghTokenBadge");
+  if (repoEl) repoEl.value = savedRepo;
+  if (tokenEl && savedToken) tokenEl.value = savedToken;
+  if (badgeEl) {
+    badgeEl.textContent = savedToken ? "Token Saved ✓" : "Token Not Saved";
+    badgeEl.className = savedToken
+      ? "text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30"
+      : "text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30";
+  }
+}
+
+function saveGitHubTokenConfig() {
+  const repo = (document.getElementById("ghRepoSlugInput")?.value || "").trim();
+  const token = (document.getElementById("ghPatTokenInput")?.value || "").trim();
+  if (!repo.includes("/") || !token) {
+    return showToast("सही Repo (owner/repo) और GitHub Token दर्ज करें।", "error");
+  }
+  localStorage.setItem("cg_gh_repo", repo);
+  localStorage.setItem("cg_gh_pat", token);
+  initGitHubWorkflowUI();
+  showToast("GitHub Token सुरक्षित रूप से ब्राउज़र में सेव हो गया!", "success");
+}
+
+async function triggerGitHubWorkflow(workflowFile, btnEl, label) {
+  if (!currentAdminUser) return showToast("पहले Admin Login करें।", "error");
+  const repo = localStorage.getItem("cg_gh_repo") || "cg-rojgar-update/cg-rojgar-update.github.io";
+  const token = localStorage.getItem("cg_gh_pat") || "";
+  if (!token) {
+    return showToast("पहले नीचे दिए बॉक्स में अपना GitHub Token सेव करें।", "warning");
+  }
+
+  const origHtml = btnEl ? btnEl.innerHTML : "";
+  const statusSpan = document.getElementById("ghWorkflowLiveMsg");
+  if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Starting ${label}...`; }
+  if (statusSpan) statusSpan.textContent = `⏳ ${label} शुरू हो रहा है...`;
+
+  try {
+    const res = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/${workflowFile}/dispatches`, {
+      method: "POST",
+      headers: {
+        "Accept": "application/vnd.github+json",
+        "Authorization": `Bearer ${token}`,
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ ref: "main" })
+    });
+
+    if (res.status === 204) {
+      showToast(`🚀 ${label} सफलतापूर्वक शुरू हो गया है! 20-30 सेकंड में अपडेट दिखेगा।`, "success");
+      if (statusSpan) statusSpan.textContent = `✅ ${label} ट्रिगर हो गया (${new Date().toLocaleTimeString("hi-IN")})`;
+      setTimeout(() => { if (typeof loadAdminOperationsData === "function") loadAdminOperationsData(); }, 15000);
+    } else {
+      const errJson = await res.json().catch(() => ({}));
+      throw new Error(errJson.message || `HTTP ${res.status}`);
+    }
+  } catch (err) {
+    showToast(`${label} विफल: ${err.message}`, "error");
+    if (statusSpan) statusSpan.textContent = `❌ त्रुटि: ${err.message}`;
+  } finally {
+    if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = origHtml; }
+  }
+}
+</script>
 </body>
 </html>
