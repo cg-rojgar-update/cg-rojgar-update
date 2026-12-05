@@ -1,0 +1,31 @@
+name: Auto Fetch Previous Year Question Papers
+
+on:
+  schedule:
+    # Roz 2 baar (06:10 aur 18:10 IST)
+    - cron: "40 0,12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: question-papers
+  cancel-in-progress: false
+
+jobs:
+  fetch-papers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Scan official sites for question paper PDFs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          # Naya source jodna ho to JSON dein, jaise:
+          # PAPER_EXTRA_SOURCES: '[{"org":"CG TET","level":"cg","url":"https://example.cg.gov.in/papers"}]'
+        run: node scripts/fetch-question-papers.mjs
